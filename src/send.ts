@@ -171,6 +171,85 @@ export async function uploadLarkImage(
 }
 
 /**
+ * Add a reaction (emoji) to a message
+ * 
+ * Common emoji types for Lark:
+ * - "THINKING" - 思考中 🤔
+ * - "THUMBSUP" - 点赞 👍
+ * - "HEART" - 爱心 ❤️
+ * - "OK" - OK 👌
+ * - "SMILE" - 微笑 😊
+ */
+export async function addLarkReaction(
+  messageId: string,
+  emojiType: string,
+  account: ResolvedLarkAccount
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getLarkClient(account);
+
+  if (!client) {
+    return { ok: false, error: "Lark client not configured" };
+  }
+
+  try {
+    const res = await client.im.messageReaction.create({
+      path: { message_id: messageId },
+      data: {
+        reaction_type: {
+          emoji_type: emojiType,
+        },
+      },
+    });
+
+    if (res.code !== 0) {
+      return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
+    }
+
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/**
+ * Remove a reaction from a message
+ */
+export async function removeLarkReaction(
+  messageId: string,
+  reactionId: string,
+  account: ResolvedLarkAccount
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getLarkClient(account);
+
+  if (!client) {
+    return { ok: false, error: "Lark client not configured" };
+  }
+
+  try {
+    const res = await client.im.messageReaction.delete({
+      path: { 
+        message_id: messageId,
+        reaction_id: reactionId,
+      },
+    });
+
+    if (res.code !== 0) {
+      return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
+    }
+
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/**
  * Normalize a Lark target ID
  */
 export function normalizeLarkTarget(target: string): string {
