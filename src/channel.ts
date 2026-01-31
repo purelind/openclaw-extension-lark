@@ -53,9 +53,20 @@ const meta: ChannelMeta = {
 /**
  * Lark channel plugin implementation
  */
+const PAIRING_APPROVED_MESSAGE = "✅ Access approved! You can now chat with me.";
+
 export const larkPlugin = {
   id: "lark",
   meta,
+
+  pairing: {
+    idLabel: "larkOpenId",
+    normalizeAllowEntry: (entry: string) => normalizeLarkTarget(entry.replace(/^lark:/i, "")),
+    notifyApproval: async ({ cfg, id }: { cfg: OpenClawConfig; id: string }) => {
+      const account = resolveLarkAccount({ cfg });
+      await sendLarkTextMessage(id, PAIRING_APPROVED_MESSAGE, { account });
+    },
+  },
 
   capabilities: {
     chatTypes: ["direct", "group"],
