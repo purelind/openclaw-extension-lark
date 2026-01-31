@@ -5,17 +5,7 @@
  * No public URL required - works behind firewalls and NAT.
  */
 
-import * as lark from "@larksuiteoapi/node-sdk";
 import { larkPlugin } from "./src/channel.js";
-import { resolveLarkAccount, listLarkAccountIds } from "./src/accounts.js";
-import { getLarkClient } from "./src/client.js";
-import { startLarkWSClient, stopLarkWSClient } from "./src/ws-client.js";
-
-// Store runtime reference
-let pluginRuntime: OpenClawPluginRuntime | undefined;
-
-// Store cleanup functions by account
-const cleanupFunctions = new Map<string, () => void>();
 
 // Plugin manifest
 const plugin = {
@@ -32,9 +22,8 @@ const plugin = {
    * Register the plugin with OpenClaw
    */
   register(api: OpenClawPluginApi) {
-    pluginRuntime = api.runtime;
-
-    // Register the channel
+    // Register the channel - OpenClaw will handle starting/stopping accounts
+    // via the gateway.startAccount method defined in channel.ts
     api.registerChannel({ plugin: larkPlugin });
 
     api.logger?.info("[lark] Plugin registered (WebSocket mode)");
@@ -42,70 +31,36 @@ const plugin = {
 
   /**
    * Start the plugin - called when gateway starts
+   * Account starting is handled by OpenClaw via gateway.startAccount
    */
-  async start(api: OpenClawPluginApi) {
-    const accountIds = listLarkAccountIds(api.config);
-
-    for (const accountId of accountIds) {
-      const account = resolveLarkAccount({ cfg: api.config, accountId });
-
-      if (!account.enabled || !account.configured) {
-        api.logger?.info(`[lark] Account ${accountId} skipped (disabled or not configured)`);
-        continue;
-      }
-
-      const apiClient = getLarkClient(account);
-      if (!apiClient) {
-        api.logger?.error(`[lark] Account ${accountId}: missing credentials`);
-        continue;
-      }
-
-      // Start WebSocket client
-      const cleanup = startLarkWSClient({
-        account,
-        apiClient,
-        onMessage: async (message) => {
-          await pluginRuntime?.handleInboundMessage?.({
-            channel: "lark",
-            accountId: message.accountId,
-            senderId: message.senderId,
-            chatId: message.chatId,
-            chatType: message.chatType === "p2p" ? "direct" : "group",
-            text: message.text,
-            messageId: message.messageId,
-            replyToId: message.parentId,
-            timestamp: message.timestamp,
-            mentions: message.mentions,
-          });
-        },
-        logger: api.logger,
-      });
-
-      cleanupFunctions.set(accountId, cleanup);
-      api.logger?.info(`[lark] Account ${accountId} started (WebSocket)`);
-    }
+  async start(_api: OpenClawPluginApi) {
+    // Nothing to do here - OpenClaw calls gateway.startAccount for each account
   },
 
   /**
    * Stop the plugin - called when gateway stops
+   * Account stopping is handled by OpenClaw via the cleanup function returned by gateway.startAccount
    */
-  async stop(api: OpenClawPluginApi) {
-    for (const [accountId, cleanup] of cleanupFunctions) {
-      cleanup();
-      api.logger?.info(`[lark] Account ${accountId} stopped`);
-    }
-    cleanupFunctions.clear();
+  async stop(_api: OpenClawPluginApi) {
+    // Nothing to do here - OpenClaw handles cleanup
   },
 };
 
 // TypeScript types for the plugin API
-interface OpenClawPluginRuntime {
-  handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
-}
-
 interface OpenClawPluginApi {
   config: Record<string, unknown>;
-  runtime?: OpenClawPluginRuntime;
+  runtime?: {
+    handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
+  };
+  pairing?: {
+    buildPairingReply: (params: { channel: string; idLine: string; code: string }) => string;
+    readAllowFromStore: (channel: string) => Promise<string[]>;
+    upsertPairingRequest: (params: {
+      channel: string;
+      id: string;
+      meta?: Record<string, unknown>;
+    }) => Promise<{ code: string; created: boolean }>;
+  };
   logger?: {
     info: (msg: string) => void;
     error: (msg: string) => void;

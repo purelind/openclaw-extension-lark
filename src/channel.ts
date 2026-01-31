@@ -99,7 +99,7 @@ export const larkPlugin = {
         allowFrom: account.config.allowFrom ?? [],
         policyPath: `${basePath}dmPolicy`,
         allowFromPath: basePath,
-        approveHint: `Use: openclaw approve lark <open_id>`,
+        approveHint: `Use: openclaw pairing approve lark <code>`,
         normalizeEntry: (raw: string) => normalizeLarkTarget(raw.replace(/^lark:/i, "")),
       };
     },
@@ -187,11 +187,20 @@ export const larkPlugin = {
       runtime?: {
         handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
       };
+      pairing?: {
+        buildPairingReply: (params: { channel: string; idLine: string; code: string }) => string;
+        readAllowFromStore: (channel: string) => Promise<string[]>;
+        upsertPairingRequest: (params: {
+          channel: string;
+          id: string;
+          meta?: Record<string, unknown>;
+        }) => Promise<{ code: string; created: boolean }>;
+      };
       setStatus: (patch: Record<string, unknown>) => void;
-      log?: { info: (msg: string) => void; error: (msg: string) => void };
+      log?: { info: (msg: string) => void; error: (msg: string) => void; warn?: (msg: string) => void };
       abortSignal?: AbortSignal;
     }) => {
-      const { account, setStatus, log, runtime } = ctx;
+      const { account, cfg, setStatus, log, runtime, pairing } = ctx;
       const apiClient = getLarkClient(account);
 
       if (!apiClient) {
@@ -204,11 +213,74 @@ export const larkPlugin = {
         return () => {};
       }
 
+      // Resolve DM policy and allowlist
+      const dmPolicy = account.config.dmPolicy ?? "pairing";
+      const configAllowFrom = (account.config.allowFrom ?? []).map(String);
+
       // Start WebSocket client
       const cleanup = startLarkWSClient({
         account,
         apiClient,
         onMessage: async (message) => {
+          const senderId = message.senderId;
+          const chatType = message.chatType;
+
+          // For DMs, check access policy
+          if (chatType === "p2p" && dmPolicy !== "open") {
+            // Read dynamic allowlist from store
+            let storeAllowFrom: string[] = [];
+            try {
+              storeAllowFrom = await pairing?.readAllowFromStore("lark") ?? [];
+            } catch {
+              // Ignore errors reading store
+            }
+
+            // Combine config and store allowlists
+            const effectiveAllowFrom = [...configAllowFrom, ...storeAllowFrom];
+            
+            // Check if sender is allowed
+            const isAllowed = effectiveAllowFrom.some((entry) => {
+              const normalized = normalizeLarkTarget(entry.replace(/^lark:/i, ""));
+              return normalized === senderId || normalized === message.senderOpenId;
+            });
+
+            if (!isAllowed) {
+              if (dmPolicy === "pairing" && pairing) {
+                // Generate pairing code
+                const { code, created } = await pairing.upsertPairingRequest({
+                  channel: "lark",
+                  id: senderId,
+                  meta: {
+                    openId: message.senderOpenId,
+                    chatId: message.chatId,
+                  },
+                });
+
+                if (created) {
+                  log?.info(`[${account.accountId}] Pairing request from ${senderId}`);
+                  
+                  // Send pairing reply
+                  const replyText = pairing.buildPairingReply({
+                    channel: "lark",
+                    idLine: `Your Lark open_id: ${senderId}`,
+                    code,
+                  });
+
+                  try {
+                    await sendLarkTextMessage(senderId, replyText, { account });
+                  } catch (err) {
+                    log?.error?.(`[${account.accountId}] Failed to send pairing reply: ${String(err)}`);
+                  }
+                }
+              } else {
+                log?.info?.(`[${account.accountId}] Blocked message from ${senderId} (dmPolicy=${dmPolicy})`);
+              }
+
+              // Don't process this message further
+              return;
+            }
+          }
+
           // Route message through OpenClaw's message pipeline
           await runtime?.handleInboundMessage?.({
             channel: "lark",
