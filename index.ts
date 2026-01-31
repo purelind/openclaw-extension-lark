@@ -6,6 +6,7 @@
  */
 
 import { larkPlugin } from "./src/channel.js";
+import { setPluginState } from "./src/plugin-state.js";
 
 // Plugin manifest
 const plugin = {
@@ -22,6 +23,12 @@ const plugin = {
    * Register the plugin with OpenClaw
    */
   register(api: OpenClawPluginApi) {
+    // Store pairing utilities for use in channel gateway
+    setPluginState({
+      pairing: api.pairing,
+      runtime: api.runtime,
+    });
+
     // Register the channel - OpenClaw will handle starting/stopping accounts
     // via the gateway.startAccount method defined in channel.ts
     api.registerChannel({ plugin: larkPlugin });

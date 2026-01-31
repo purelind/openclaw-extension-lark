@@ -12,6 +12,7 @@ import {
 import { sendLarkTextMessage, looksLikeLarkId, normalizeLarkTarget } from "./send.js";
 import { getLarkClient } from "./client.js";
 import { startLarkWSClient, stopLarkWSClient, isLarkWSClientRunning } from "./ws-client.js";
+import { getPairing } from "./plugin-state.js";
 
 // Note: These types would be imported from openclaw/plugin-sdk in production
 interface ChannelMeta {
@@ -187,20 +188,13 @@ export const larkPlugin = {
       runtime?: {
         handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
       };
-      pairing?: {
-        buildPairingReply: (params: { channel: string; idLine: string; code: string }) => string;
-        readAllowFromStore: (channel: string) => Promise<string[]>;
-        upsertPairingRequest: (params: {
-          channel: string;
-          id: string;
-          meta?: Record<string, unknown>;
-        }) => Promise<{ code: string; created: boolean }>;
-      };
       setStatus: (patch: Record<string, unknown>) => void;
       log?: { info: (msg: string) => void; error: (msg: string) => void; warn?: (msg: string) => void };
       abortSignal?: AbortSignal;
     }) => {
-      const { account, cfg, setStatus, log, runtime, pairing } = ctx;
+      const { account, cfg, setStatus, log, runtime } = ctx;
+      // Get pairing utilities from plugin state (stored during registration)
+      const pairing = getPairing();
       const apiClient = getLarkClient(account);
 
       if (!apiClient) {
