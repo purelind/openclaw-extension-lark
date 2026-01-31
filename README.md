@@ -129,6 +129,40 @@ src/
 └── types.ts        # TypeScript type definitions
 ```
 
+## Emoji Reactions
+
+The plugin supports Lark's emoji reaction API for message acknowledgment.
+
+### Configuration
+
+```yaml
+messages:
+  ackReaction: "Typing"        # Emoji shown when processing (default: Typing)
+  removeAckAfterReply: true    # Remove emoji after reply (default: false)
+```
+
+### Common Emoji Types
+
+| emoji_type | Description |
+|------------|-------------|
+| `Typing` | ⌨️ 正在输入 - Typing indicator (recommended for ack) |
+| `OnIt` | 🌀 正在处理 - Processing/working on it |
+| `DONE` | ✅ 完成 - Done/completed |
+| `THUMBSUP` | 👍 赞 - Thumbs up |
+| `OK` | 👌 OK |
+| `THINKING` | 🤔 思考 - Thinking |
+| `LGTM` | 👍 Looks Good To Me |
+| `Get` | ✓ 收到 - Got it |
+
+### Full Emoji List
+
+See official documentation: https://open.feishu.cn/document/server-docs/im-v1/message-reaction/emojis-introduce
+
+### Reaction API Reference
+
+- Add reaction: https://open.feishu.cn/document/server-docs/im-v1/message-reaction/create
+- Remove reaction: https://open.feishu.cn/document/server-docs/im-v1/message-reaction/delete
+
 ## Troubleshooting
 
 ### Messages not being received
