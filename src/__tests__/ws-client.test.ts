@@ -7,6 +7,7 @@ import {
   isLarkWSClientRunning,
   getLarkWSClientState,
   stopLarkWSClient,
+  mapToLarkEmoji,
 } from "../ws-client.js";
 import type { ResolvedLarkAccount } from "../types.js";
 
@@ -70,6 +71,57 @@ describe("WebSocket client configuration", () => {
       },
     };
     expect(internationalAccount.config.international).toBe(true);
+  });
+});
+
+describe("mapToLarkEmoji", () => {
+  it("maps 'Typing' to 'OnIt'", () => {
+    expect(mapToLarkEmoji("Typing")).toBe("OnIt");
+    expect(mapToLarkEmoji("typing")).toBe("OnIt");
+  });
+
+  it("maps common processing/thinking emojis to 'OnIt'", () => {
+    expect(mapToLarkEmoji("working")).toBe("OnIt");
+    expect(mapToLarkEmoji("thinking")).toBe("OnIt");
+    expect(mapToLarkEmoji("processing")).toBe("OnIt");
+    expect(mapToLarkEmoji("loading")).toBe("OnIt");
+    expect(mapToLarkEmoji("eyes")).toBe("OnIt");
+    expect(mapToLarkEmoji("👀")).toBe("OnIt");
+  });
+
+  it("maps thumbsup variants to 'THUMBSUP'", () => {
+    expect(mapToLarkEmoji("thumbsup")).toBe("THUMBSUP");
+    expect(mapToLarkEmoji("thumbs_up")).toBe("THUMBSUP");
+    expect(mapToLarkEmoji("👍")).toBe("THUMBSUP");
+  });
+
+  it("maps done/check emojis to 'DONE'", () => {
+    expect(mapToLarkEmoji("done")).toBe("DONE");
+    expect(mapToLarkEmoji("check")).toBe("DONE");
+    expect(mapToLarkEmoji("✅")).toBe("DONE");
+  });
+
+  it("maps other common emojis correctly", () => {
+    expect(mapToLarkEmoji("fire")).toBe("FIRE");
+    expect(mapToLarkEmoji("🔥")).toBe("FIRE");
+    expect(mapToLarkEmoji("heart")).toBe("HEART");
+    expect(mapToLarkEmoji("❤️")).toBe("HEART");
+    expect(mapToLarkEmoji("clap")).toBe("CLAP");
+    expect(mapToLarkEmoji("👏")).toBe("CLAP");
+    expect(mapToLarkEmoji("+1")).toBe("JIAYI");
+  });
+
+  it("passes through native Lark emoji names unchanged", () => {
+    expect(mapToLarkEmoji("OnIt")).toBe("OnIt");
+    expect(mapToLarkEmoji("DONE")).toBe("DONE");
+    expect(mapToLarkEmoji("THUMBSUP")).toBe("THUMBSUP");
+    expect(mapToLarkEmoji("FIRE")).toBe("FIRE");
+    expect(mapToLarkEmoji("SMILE")).toBe("SMILE");
+  });
+
+  it("passes through unknown emojis unchanged", () => {
+    expect(mapToLarkEmoji("unknown_emoji")).toBe("unknown_emoji");
+    expect(mapToLarkEmoji("CustomEmoji")).toBe("CustomEmoji");
   });
 });
 

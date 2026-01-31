@@ -249,10 +249,16 @@ export const larkPlugin = {
       const dmPolicy = account.config.dmPolicy ?? "pairing";
       const configAllowFrom = (account.config.allowFrom ?? []).map(String);
 
+      // Get ack reaction from config (default to "OnIt" for Lark)
+      const messagesConfig = (cfg as any).messages ?? {};
+      const ackReaction = messagesConfig.ackReaction ?? "OnIt";
+      const removeAckAfterReply = messagesConfig.removeAckAfterReply ?? false;
+
       // Start WebSocket client
       const cleanup = startLarkWSClient({
         account,
         apiClient,
+        ackReaction,
         onMessage: async (message) => {
           const senderId = message.senderId;
           const chatType = message.chatType;
@@ -328,8 +334,8 @@ export const larkPlugin = {
               logger: log,
             });
           } finally {
-            // Remove the ack reaction after reply is sent
-            if (ackReactionId) {
+            // Remove the ack reaction after reply is sent (if configured)
+            if (removeAckAfterReply && ackReactionId) {
               try {
                 await removeLarkReaction(message.messageId, ackReactionId, account);
               } catch (err) {

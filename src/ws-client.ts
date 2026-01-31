@@ -26,6 +26,43 @@ interface WSClientState {
 // Store active WebSocket clients by account
 const wsClients = new Map<string, WSClientState>();
 
+// Map common emoji names to Lark equivalents
+// Lark supported: THUMBSUP, SURPRISED, FIRE, CLAP, LAUGH, OK, HEART, JIAYI, FACEPALM, SMILE, OnIt, DONE
+const EMOJI_MAP: Record<string, string> = {
+  // Discord/common names -> Lark names
+  "typing": "OnIt",
+  "Typing": "OnIt",
+  "working": "OnIt",
+  "thinking": "OnIt",
+  "processing": "OnIt",
+  "loading": "OnIt",
+  "eyes": "OnIt",
+  "👀": "OnIt",
+  "👍": "THUMBSUP",
+  "thumbsup": "THUMBSUP",
+  "thumbs_up": "THUMBSUP",
+  "+1": "JIAYI",
+  "fire": "FIRE",
+  "🔥": "FIRE",
+  "heart": "HEART",
+  "❤️": "HEART",
+  "clap": "CLAP",
+  "👏": "CLAP",
+  "ok": "OK",
+  "👌": "OK",
+  "smile": "SMILE",
+  "😊": "SMILE",
+  "laugh": "LAUGH",
+  "😂": "LAUGH",
+  "done": "DONE",
+  "check": "DONE",
+  "✅": "DONE",
+};
+
+export function mapToLarkEmoji(emoji: string): string {
+  return EMOJI_MAP[emoji] ?? EMOJI_MAP[emoji.toLowerCase()] ?? emoji;
+}
+
 // Message ID deduplication cache (TTL: 5 minutes)
 const processedMessages = new Map<string, number>();
 const MESSAGE_DEDUPE_TTL_MS = 5 * 60 * 1000;
@@ -58,8 +95,9 @@ export function startLarkWSClient(opts: {
   apiClient: lark.Client;
   onMessage: MessageHandler;
   logger?: { info: (msg: string) => void; error: (msg: string) => void };
+  ackReaction?: string;
 }): () => void {
-  const { account, apiClient, onMessage, logger } = opts;
+  const { account, apiClient, onMessage, logger, ackReaction = "OnIt" } = opts;
   const { appId, config } = account;
   const appSecret = config.appSecret;
 
@@ -117,19 +155,19 @@ export function startLarkWSClient(opts: {
 
       // Add thinking reaction to user's message to show we're processing
       // This will be removed after reply is sent (handled in channel.ts)
-      // Try "DONE" emoji type as it's commonly supported
-      addLarkReaction(parsed.messageId, "DONE", account)
-        .then((result) => {
-          if (result.ok) {
-            // Store reaction ID for later removal
-            (parsed as any)._ackReactionId = result.reactionId;
-          } else {
-            logger?.error?.(`[${account.accountId}] Failed to add ack reaction: ${result.error}`);
-          }
-        })
-        .catch((err) => {
-          logger?.error?.(`[${account.accountId}] Reaction error: ${String(err)}`);
-        });
+      // Map emoji name to Lark equivalent (e.g., "Typing" -> "OnIt")
+      const larkEmoji = mapToLarkEmoji(ackReaction);
+      try {
+        const result = await addLarkReaction(parsed.messageId, larkEmoji, account);
+        if (result.ok) {
+          // Store reaction ID for later removal
+          (parsed as any)._ackReactionId = result.reactionId;
+        } else {
+          logger?.error?.(`[${account.accountId}] Failed to add ack reaction: ${result.error}`);
+        }
+      } catch (err) {
+        logger?.error?.(`[${account.accountId}] Reaction error: ${String(err)}`);
+      }
 
       await onMessage(parsed);
     },
