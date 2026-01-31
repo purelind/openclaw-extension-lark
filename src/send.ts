@@ -173,18 +173,26 @@ export async function uploadLarkImage(
 /**
  * Add a reaction (emoji) to a message
  * 
- * Common emoji types for Lark:
- * - "THINKING" - 思考中 🤔
- * - "THUMBSUP" - 点赞 👍
- * - "HEART" - 爱心 ❤️
- * - "OK" - OK 👌
- * - "SMILE" - 微笑 😊
+ * Lark emoji types (from docs):
+ * - "THUMBSUP" - 👍
+ * - "SURPRISED" - 😮  
+ * - "FIRE" - 🔥
+ * - "CLAP" - 👏
+ * - "LAUGH" - 😂
+ * - "OK" - 👌
+ * - "HEART" - ❤️
+ * - "JIAYI" - 加一 +1
+ * - "FACEPALM" - 🤦
+ * - "SMILE" - 😊
+ * - "THINKING" - 🤔 (may not be supported)
+ * 
+ * @see https://open.feishu.cn/document/server-docs/im-v1/message-reaction/emojis-introduce
  */
 export async function addLarkReaction(
   messageId: string,
   emojiType: string,
   account: ResolvedLarkAccount
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; reactionId?: string }> {
   const client = getLarkClient(account);
 
   if (!client) {
@@ -192,6 +200,7 @@ export async function addLarkReaction(
   }
 
   try {
+    // Use im.v1.message.reaction API
     const res = await client.im.messageReaction.create({
       path: { message_id: messageId },
       data: {
@@ -202,11 +211,13 @@ export async function addLarkReaction(
     });
 
     if (res.code !== 0) {
+      console.error(`[lark] Reaction API error: code=${res.code} msg=${res.msg}`);
       return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
     }
 
-    return { ok: true };
+    return { ok: true, reactionId: res.data?.reaction_id };
   } catch (error) {
+    console.error(`[lark] Reaction exception:`, error);
     return {
       ok: false,
       error: error instanceof Error ? error.message : String(error),

@@ -115,10 +115,18 @@ export function startLarkWSClient(opts: {
 
       logger?.info(`[${account.accountId}] Received message from ${parsed.senderId}: ${text.substring(0, 50)}...`);
 
-      // Add "thinking" reaction to acknowledge receipt
-      addLarkReaction(parsed.messageId, "THINKING", account).catch((err) => {
-        logger?.error(`[${account.accountId}] Failed to add ack reaction: ${String(err)}`);
-      });
+      // Add "OK" reaction to acknowledge receipt (THINKING may not be supported)
+      addLarkReaction(parsed.messageId, "OK", account)
+        .then((result) => {
+          if (!result.ok) {
+            logger?.error(`[${account.accountId}] Failed to add ack reaction: ${result.error}`);
+          } else {
+            logger?.info(`[${account.accountId}] Added ack reaction to message`);
+          }
+        })
+        .catch((err) => {
+          logger?.error(`[${account.accountId}] Reaction exception: ${String(err)}`);
+        });
 
       await onMessage(parsed);
     },
