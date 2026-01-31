@@ -38,6 +38,28 @@ Add to your OpenClaw config:
 }
 ```
 
+### Feishu vs Lark (International)
+
+By default, the plugin connects to **Feishu** (飞书, China mainland API).
+For international **Lark**, add `international: true`:
+
+```json5
+{
+  channels: {
+    lark: {
+      appId: "YOUR_APP_ID",
+      appSecret: "YOUR_APP_SECRET",
+      international: true  // Use Lark (international) instead of Feishu
+    }
+  }
+}
+```
+
+| Setting | API Domain | Region |
+|---------|-----------|--------|
+| `international: false` (default) | `open.feishu.cn` | China mainland |
+| `international: true` | `open.larksuite.com` | International |
+
 ### Multi-account support
 
 ```json5
@@ -54,6 +76,29 @@ Add to your OpenClaw config:
           appId: "cli_personal_app", 
           appSecret: "secret2",
           enabled: true
+        }
+      }
+    }
+  }
+}
+```
+
+You can also mix Feishu and Lark in multi-account mode:
+
+```json5
+{
+  channels: {
+    lark: {
+      accounts: {
+        china: {
+          appId: "cli_feishu_app",
+          appSecret: "secret1",
+          international: false  // Feishu (default)
+        },
+        global: {
+          appId: "cli_lark_app",
+          appSecret: "secret2",
+          international: true   // Lark international
         }
       }
     }
