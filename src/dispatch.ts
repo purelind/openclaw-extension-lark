@@ -105,7 +105,8 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
     }) ?? `[Lark] ${senderLabel}: ${message.text}`;
     
     // Build the context
-    // Note: Don't set OriginatingChannel so replies go through our dispatcher
+    // Set OriginatingChannel so replies route back to Lark
+    const replyTo = message.chatType === "p2p" ? message.senderId : message.chatId;
     const ctx = reply.finalizeInboundContext({
       Body: body,
       RawBody: message.text,
@@ -123,10 +124,12 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
       MessageSid: message.messageId,
       Timestamp: message.timestamp,
       CommandAuthorized: true,
+      // Route replies back to Lark
+      OriginatingChannel: "lark",
+      OriginatingTo: replyTo,
     });
     
     // Create a simple dispatcher with required methods
-    const replyTo = message.chatType === "p2p" ? message.senderId : message.chatId;
     const dispatcher = createSimpleDispatcher(async (text) => {
       await sendReply(replyTo, text);
     }, logger);
