@@ -3,7 +3,6 @@
  */
 
 import type { ResolvedLarkAccount } from "./types.js";
-import { LarkConfigSchema, LarkConfigUiHints } from "./config-schema.js";
 import {
   listLarkAccountIds,
   resolveLarkAccount,
@@ -11,11 +10,10 @@ import {
   DEFAULT_ACCOUNT_ID,
 } from "./accounts.js";
 import { sendLarkTextMessage, looksLikeLarkId, normalizeLarkTarget } from "./send.js";
-import { resolveWebhookPath } from "./webhook.js";
+import { resolveWebhookPath, createLarkEventDispatcher } from "./webhook.js";
+import { getLarkClient } from "./client.js";
 
-// Note: In a real implementation, these would be imported from openclaw/plugin-sdk
-// For now, we define minimal types to make the structure clear
-
+// Note: These types would be imported from openclaw/plugin-sdk in production
 interface ChannelMeta {
   id: string;
   label: string;
@@ -27,14 +25,6 @@ interface ChannelMeta {
   systemImage?: string;
   aliases: string[];
   order: number;
-}
-
-interface ChannelCapabilities {
-  chatTypes: ("direct" | "group")[];
-  media?: boolean;
-  reactions?: boolean;
-  reply?: boolean;
-  threads?: boolean;
 }
 
 interface ChannelAccountSnapshot {
@@ -70,7 +60,7 @@ export const larkPlugin = {
     chatTypes: ["direct", "group"],
     media: true,
     reply: true,
-  } as ChannelCapabilities,
+  },
 
   reload: {
     configPrefixes: ["channels.lark"],
@@ -166,6 +156,15 @@ export const larkPlugin = {
       lastStopAt: null,
       lastError: null,
     },
+    probeAccount: async ({ account }: { account: ResolvedLarkAccount }) => {
+      // Try to get a client - this validates credentials
+      const client = getLarkClient(account);
+      if (!client) {
+        return { ok: false, error: "Not configured" };
+      }
+      // Could add an API call here to verify credentials
+      return { ok: true };
+    },
     buildAccountSnapshot: ({
       account,
       runtime,
@@ -187,21 +186,47 @@ export const larkPlugin = {
     startAccount: async (ctx: {
       account: ResolvedLarkAccount;
       cfg: OpenClawConfig;
+      runtime?: unknown;
       setStatus: (patch: Record<string, unknown>) => void;
-      log?: { info: (msg: string) => void };
+      log?: { info: (msg: string) => void; error: (msg: string) => void };
       abortSignal?: AbortSignal;
     }) => {
-      const { account, setStatus, log } = ctx;
+      const { account, setStatus, log, runtime } = ctx;
       const webhookPath = resolveWebhookPath(account);
-      
+
+      // Create event dispatcher with message handler
+      const dispatcher = createLarkEventDispatcher({
+        account,
+        onMessage: async (message) => {
+          // Route message through OpenClaw's message pipeline
+          const rt = runtime as {
+            handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
+          } | undefined;
+          
+          await rt?.handleInboundMessage?.({
+            channel: "lark",
+            accountId: message.accountId,
+            senderId: message.senderId,
+            chatId: message.chatId,
+            chatType: message.chatType === "p2p" ? "direct" : "group",
+            text: message.text,
+            messageId: message.messageId,
+            replyToId: message.parentId,
+            timestamp: message.timestamp,
+            mentions: message.mentions,
+          });
+        },
+      });
+
       setStatus({
         accountId: account.accountId,
         running: true,
         lastStartAt: Date.now(),
+        dispatcher,
       });
-      
+
       log?.info(`[${account.accountId}] Lark channel started (webhook=${webhookPath})`);
-      
+
       // Return cleanup function
       return () => {
         setStatus({

@@ -5,7 +5,9 @@
   "type": "module",
   "main": "index.ts",
   "openclaw": {
-    "extensions": ["./index.ts"],
+    "extensions": [
+      "./index.ts"
+    ],
     "channel": {
       "id": "lark",
       "label": "Lark/飞书",
@@ -14,7 +16,10 @@
       "docsLabel": "lark",
       "blurb": "Messaging via Lark/Feishu Bot API.",
       "order": 70,
-      "aliases": ["feishu", "飞书"]
+      "aliases": [
+        "feishu",
+        "飞书"
+      ]
     }
   },
   "scripts": {
@@ -40,5 +45,8 @@
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.58.0"
   }
 }

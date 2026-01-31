@@ -1,61 +1,11 @@
 /**
- * Lark webhook handling
+ * Lark webhook handling using official SDK EventDispatcher
  */
 
-import type {
-  LarkEvent,
-  LarkMessageEvent,
-  LarkUrlVerificationEvent,
-  ResolvedLarkAccount,
-} from "./types.js";
+import * as lark from "@larksuiteoapi/node-sdk";
+import type { ResolvedLarkAccount, ParsedMessage } from "./types.js";
 
-// Will be set by the plugin runtime
-let pluginRuntime: unknown = null;
-
-export function setLarkRuntime(runtime: unknown): void {
-  pluginRuntime = runtime;
-}
-
-export function getLarkRuntime(): unknown {
-  return pluginRuntime;
-}
-
-interface WebhookRequest {
-  method: string;
-  url: string;
-  headers: Record<string, string | string[] | undefined>;
-  body?: string | Record<string, unknown>;
-}
-
-interface WebhookResponse {
-  status: number;
-  headers?: Record<string, string>;
-  body?: string | Record<string, unknown>;
-}
-
-interface WebhookContext {
-  config: unknown;
-  resolveAccount: (accountId?: string) => ResolvedLarkAccount;
-  onMessage?: (event: ParsedMessage) => Promise<void>;
-}
-
-export interface ParsedMessage {
-  messageId: string;
-  senderId: string;
-  senderOpenId: string;
-  chatId: string;
-  chatType: "p2p" | "group";
-  text: string;
-  mentions: Array<{ id: string; name: string }>;
-  rootId?: string;
-  parentId?: string;
-  timestamp: number;
-  accountId: string;
-}
-
-/**
- * Default webhook path
- */
+/** Default webhook path */
 export const DEFAULT_WEBHOOK_PATH = "/webhook/lark";
 
 /**
@@ -66,168 +16,152 @@ export function resolveWebhookPath(account: ResolvedLarkAccount): string {
 }
 
 /**
- * Handle incoming Lark webhook requests
+ * Message handler callback type
  */
-export async function handleLarkWebhook(
-  req: WebhookRequest,
-  ctx: WebhookContext
-): Promise<WebhookResponse | null> {
-  // Check if this is a Lark webhook request
-  const url = new URL(req.url, "http://localhost");
-  const account = ctx.resolveAccount();
-  const webhookPath = resolveWebhookPath(account);
+export type MessageHandler = (message: ParsedMessage) => Promise<void>;
 
+/**
+ * Create an event dispatcher configured for message handling
+ */
+export function createLarkEventDispatcher(opts: {
+  account: ResolvedLarkAccount;
+  onMessage: MessageHandler;
+}): lark.EventDispatcher {
+  const { account, onMessage } = opts;
+
+  const dispatcher = new lark.EventDispatcher({
+    encryptKey: account.config.encryptKey,
+    verificationToken: account.config.verificationToken,
+    loggerLevel: lark.LoggerLevel.warn,
+  });
+
+  // Register message receive event handler
+  dispatcher.register({
+    "im.message.receive_v1": async (data) => {
+      const sender = data.sender;
+      const message = data.message;
+
+      // Parse text content
+      let text = "";
+      try {
+        if (message.message_type === "text") {
+          const content = JSON.parse(message.content);
+          text = content.text ?? "";
+        }
+      } catch {
+        // Failed to parse content
+      }
+
+      // Build parsed message
+      const parsed: ParsedMessage = {
+        messageId: message.message_id,
+        senderId: sender.sender_id?.open_id ?? "",
+        senderOpenId: sender.sender_id?.open_id ?? "",
+        chatId: message.chat_id,
+        chatType: message.chat_type as "p2p" | "group",
+        text,
+        mentions:
+          message.mentions?.map((m) => ({
+            id: m.id?.open_id ?? "",
+            name: m.name ?? "",
+          })) ?? [],
+        rootId: message.root_id,
+        parentId: message.parent_id,
+        timestamp: parseInt(message.create_time, 10),
+        accountId: account.accountId,
+      };
+
+      await onMessage(parsed);
+    },
+  });
+
+  return dispatcher;
+}
+
+/**
+ * URL verification event type
+ */
+interface UrlVerificationEvent {
+  type: "url_verification";
+  challenge: string;
+  token: string;
+}
+
+/**
+ * Check if event is URL verification
+ */
+function isUrlVerification(data: unknown): data is UrlVerificationEvent {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "type" in data &&
+    (data as { type: unknown }).type === "url_verification"
+  );
+}
+
+/**
+ * Handle HTTP request with the event dispatcher
+ * Returns response object or null if not handled
+ */
+export async function handleLarkWebhookRequest(
+  dispatcher: lark.EventDispatcher,
+  req: {
+    method: string;
+    url: string;
+    headers: Record<string, string | string[] | undefined>;
+    body?: unknown;
+  },
+  webhookPath: string
+): Promise<{ status: number; body?: unknown } | null> {
+  // Check if this is our webhook path
+  const url = new URL(req.url, "http://localhost");
   if (!url.pathname.startsWith(webhookPath)) {
-    return null; // Not for us
+    return null;
   }
 
   if (req.method !== "POST") {
     return { status: 405, body: { error: "Method not allowed" } };
   }
 
-  // Parse the body
-  let event: LarkEvent | LarkUrlVerificationEvent;
   try {
-    if (typeof req.body === "string") {
-      event = JSON.parse(req.body);
-    } else if (req.body && typeof req.body === "object") {
-      event = req.body as LarkEvent | LarkUrlVerificationEvent;
-    } else {
-      return { status: 400, body: { error: "Missing body" } };
+    // Parse event data
+    const eventData = typeof req.body === "string" 
+      ? JSON.parse(req.body) 
+      : req.body;
+
+    // Handle URL verification challenge directly
+    // The SDK's autoChallenge is for adapters, we handle it manually here
+    if (isUrlVerification(eventData)) {
+      return {
+        status: 200,
+        body: { challenge: eventData.challenge },
+      };
     }
-  } catch {
-    return { status: 400, body: { error: "Invalid JSON" } };
-  }
 
-  // Handle URL verification challenge
-  if (isUrlVerification(event)) {
-    return handleUrlVerification(event, account);
-  }
+    // Add headers to the event data (needed for verification)
+    const eventWithHeaders = Object.assign(
+      Object.create({ headers: req.headers }),
+      eventData
+    );
 
-  // Handle message events
-  if (isLarkEvent(event)) {
-    return handleEventV2(event, ctx);
-  }
+    // Invoke the dispatcher for other events
+    const result = await dispatcher.invoke(eventWithHeaders);
 
-  return { status: 200, body: { ok: true } };
-}
-
-/**
- * Type guard for URL verification event
- */
-function isUrlVerification(
-  event: unknown
-): event is LarkUrlVerificationEvent {
-  return (
-    typeof event === "object" &&
-    event !== null &&
-    "type" in event &&
-    (event as { type: unknown }).type === "url_verification"
-  );
-}
-
-/**
- * Type guard for v2 event
- */
-function isLarkEvent(event: unknown): event is LarkEvent {
-  return (
-    typeof event === "object" &&
-    event !== null &&
-    "schema" in event &&
-    "header" in event
-  );
-}
-
-/**
- * Handle URL verification challenge
- */
-function handleUrlVerification(
-  event: LarkUrlVerificationEvent,
-  account: ResolvedLarkAccount
-): WebhookResponse {
-  // Verify token if configured
-  if (account.config.verificationToken) {
-    if (event.token !== account.config.verificationToken) {
-      return { status: 403, body: { error: "Invalid verification token" } };
-    }
-  }
-
-  // Return the challenge
-  return {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-    body: { challenge: event.challenge },
-  };
-}
-
-/**
- * Handle v2.0 event schema
- */
-async function handleEventV2(
-  event: LarkEvent,
-  ctx: WebhookContext
-): Promise<WebhookResponse> {
-  const { header } = event;
-
-  // Verify token
-  const account = ctx.resolveAccount();
-  if (account.config.verificationToken) {
-    if (header.token !== account.config.verificationToken) {
-      return { status: 403, body: { error: "Invalid token" } };
-    }
-  }
-
-  // Handle different event types
-  if (header.event_type === "im.message.receive_v1") {
-    const messageEvent = event.event as LarkMessageEvent;
-    await handleMessageEvent(messageEvent, ctx, account);
-  }
-
-  return { status: 200, body: { ok: true } };
-}
-
-/**
- * Handle incoming message event
- */
-async function handleMessageEvent(
-  event: LarkMessageEvent,
-  ctx: WebhookContext,
-  account: ResolvedLarkAccount
-): Promise<void> {
-  const { sender, message } = event;
-
-  // Parse message content
-  let text = "";
-  try {
-    if (message.message_type === "text") {
-      const content = JSON.parse(message.content);
-      text = content.text ?? "";
-    }
-  } catch {
-    // Failed to parse content
-  }
-
-  // Build parsed message
-  const parsed: ParsedMessage = {
-    messageId: message.message_id,
-    senderId: sender.sender_id.open_id,
-    senderOpenId: sender.sender_id.open_id,
-    chatId: message.chat_id,
-    chatType: message.chat_type,
-    text,
-    mentions:
-      message.mentions?.map((m) => ({
-        id: m.id.open_id,
-        name: m.name,
-      })) ?? [],
-    rootId: message.root_id,
-    parentId: message.parent_id,
-    timestamp: parseInt(message.create_time, 10),
-    accountId: account.accountId,
-  };
-
-  // Forward to message handler
-  if (ctx.onMessage) {
-    await ctx.onMessage(parsed);
+    return {
+      status: 200,
+      body: result ?? { ok: true },
+    };
+  } catch (error) {
+    console.error("[lark] Webhook error:", error);
+    return {
+      status: 500,
+      body: { error: error instanceof Error ? error.message : "Internal error" },
+    };
   }
 }
+
+// Re-export adapters from the SDK for convenience
+export const adaptExpress = lark.adaptExpress;
+export const adaptKoa = lark.adaptKoa;
+export const adaptKoaRouter = lark.adaptKoaRouter;
+export const adaptDefault = lark.adaptDefault;

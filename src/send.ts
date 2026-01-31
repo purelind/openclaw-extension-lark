@@ -1,20 +1,26 @@
 /**
- * Lark message sending utilities
+ * Lark message sending using official SDK
  */
 
-import type { LarkResult, ResolvedLarkAccount } from "./types.js";
-import { sendLarkMessage, replyLarkMessage } from "./api.js";
+import type { ResolvedLarkAccount, SendResult } from "./types.js";
+import { getLarkClient } from "./client.js";
 
 interface SendOptions {
   account: ResolvedLarkAccount;
   replyToMessageId?: string;
-  international?: boolean;
 }
 
-interface SendResult {
-  ok: boolean;
-  messageId?: string;
-  error?: string;
+/**
+ * Determine receive_id_type based on ID format
+ */
+function detectReceiveIdType(
+  id: string
+): "open_id" | "user_id" | "union_id" | "email" | "chat_id" {
+  if (id.startsWith("ou_")) return "open_id";
+  if (id.startsWith("on_")) return "union_id";
+  if (id.startsWith("oc_")) return "chat_id";
+  if (id.includes("@")) return "email";
+  return "open_id";
 }
 
 /**
@@ -25,86 +31,150 @@ export async function sendLarkTextMessage(
   text: string,
   opts: SendOptions
 ): Promise<SendResult> {
-  const { account, replyToMessageId, international } = opts;
+  const { account, replyToMessageId } = opts;
+  const client = getLarkClient(account);
 
-  // Determine the receive_id_type based on the target format
-  const receiveIdType = detectReceiveIdType(to);
+  if (!client) {
+    return { ok: false, error: "Lark client not configured (missing appId or appSecret)" };
+  }
 
-  const content = JSON.stringify({ text });
+  try {
+    // If replying to a message, use the reply API
+    if (replyToMessageId) {
+      const res = await client.im.message.reply({
+        path: { message_id: replyToMessageId },
+        data: {
+          msg_type: "text",
+          content: JSON.stringify({ text }),
+        },
+      });
 
-  // If replying to a message, use the reply API
-  if (replyToMessageId) {
-    const result = await replyLarkMessage(
-      account,
-      replyToMessageId,
-      { msg_type: "text", content },
-      { international }
-    );
+      if (res.code !== 0) {
+        return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
+      }
 
-    if (!result.ok) {
-      return { ok: false, error: result.error };
+      return { ok: true, messageId: res.data?.message_id };
     }
 
+    // Send a new message
+    const receiveIdType = detectReceiveIdType(to);
+    const res = await client.im.message.create({
+      params: { receive_id_type: receiveIdType },
+      data: {
+        receive_id: to,
+        msg_type: "text",
+        content: JSON.stringify({ text }),
+      },
+    });
+
+    if (res.code !== 0) {
+      return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
+    }
+
+    return { ok: true, messageId: res.data?.message_id };
+  } catch (error) {
     return {
-      ok: true,
-      messageId: result.data?.message_id,
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
     };
   }
-
-  // Otherwise, send a new message
-  const result = await sendLarkMessage(
-    account,
-    {
-      receive_id: to,
-      msg_type: "text",
-      content,
-    },
-    { international, receiveIdType }
-  );
-
-  if (!result.ok) {
-    return { ok: false, error: result.error };
-  }
-
-  return {
-    ok: true,
-    messageId: result.data?.message_id,
-  };
 }
 
 /**
- * Detect the receive_id_type based on ID format
+ * Send an image message
  */
-function detectReceiveIdType(id: string): string {
-  // open_id starts with "ou_"
-  if (id.startsWith("ou_")) {
-    return "open_id";
+export async function sendLarkImageMessage(
+  to: string,
+  imageKey: string,
+  opts: SendOptions
+): Promise<SendResult> {
+  const { account, replyToMessageId } = opts;
+  const client = getLarkClient(account);
+
+  if (!client) {
+    return { ok: false, error: "Lark client not configured" };
   }
-  // user_id is usually a numeric string or custom format
-  if (id.startsWith("u_")) {
-    return "user_id";
+
+  try {
+    if (replyToMessageId) {
+      const res = await client.im.message.reply({
+        path: { message_id: replyToMessageId },
+        data: {
+          msg_type: "image",
+          content: JSON.stringify({ image_key: imageKey }),
+        },
+      });
+
+      if (res.code !== 0) {
+        return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
+      }
+
+      return { ok: true, messageId: res.data?.message_id };
+    }
+
+    const receiveIdType = detectReceiveIdType(to);
+    const res = await client.im.message.create({
+      params: { receive_id_type: receiveIdType },
+      data: {
+        receive_id: to,
+        msg_type: "image",
+        content: JSON.stringify({ image_key: imageKey }),
+      },
+    });
+
+    if (res.code !== 0) {
+      return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
+    }
+
+    return { ok: true, messageId: res.data?.message_id };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
-  // union_id starts with "on_"
-  if (id.startsWith("on_")) {
-    return "union_id";
+}
+
+/**
+ * Upload an image and get image_key
+ */
+export async function uploadLarkImage(
+  account: ResolvedLarkAccount,
+  imageBuffer: Buffer,
+  imageType: "message" | "avatar" = "message"
+): Promise<{ ok: true; imageKey: string } | { ok: false; error: string }> {
+  const client = getLarkClient(account);
+
+  if (!client) {
+    return { ok: false, error: "Lark client not configured" };
   }
-  // chat_id starts with "oc_"
-  if (id.startsWith("oc_")) {
-    return "chat_id";
+
+  try {
+    const res = await client.im.image.create({
+      data: {
+        image_type: imageType,
+        image: imageBuffer,
+      },
+    });
+
+    if (res.code !== 0) {
+      return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
+    }
+
+    return { ok: true, imageKey: res.data?.image_key ?? "" };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
-  // email format
-  if (id.includes("@")) {
-    return "email";
-  }
-  // Default to open_id
-  return "open_id";
 }
 
 /**
  * Normalize a Lark target ID
  */
 export function normalizeLarkTarget(target: string): string {
-  return target.trim();
+  return target.trim().replace(/^lark:/i, "");
 }
 
 /**
@@ -116,7 +186,6 @@ export function looksLikeLarkId(id: string): boolean {
     trimmed.startsWith("ou_") ||
     trimmed.startsWith("oc_") ||
     trimmed.startsWith("on_") ||
-    trimmed.startsWith("u_") ||
     /^lark:/i.test(trimmed)
   );
 }

@@ -18,10 +18,6 @@ describe("looksLikeLarkId", () => {
     expect(looksLikeLarkId("on_xyz1234567890abc")).toBe(true);
   });
 
-  it("recognizes user_id format", () => {
-    expect(looksLikeLarkId("u_1234567890")).toBe(true);
-  });
-
   it("recognizes lark: prefix", () => {
     expect(looksLikeLarkId("lark:ou_12345")).toBe(true);
   });
@@ -38,6 +34,10 @@ describe("looksLikeLarkId", () => {
 describe("normalizeLarkTarget", () => {
   it("trims whitespace", () => {
     expect(normalizeLarkTarget("  ou_12345  ")).toBe("ou_12345");
+  });
+
+  it("removes lark: prefix", () => {
+    expect(normalizeLarkTarget("lark:ou_12345")).toBe("ou_12345");
   });
 
   it("preserves valid IDs", () => {
