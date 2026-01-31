@@ -174,17 +174,19 @@ export async function uploadLarkImage(
  * Add a reaction (emoji) to a message
  * 
  * Lark emoji types (from docs):
- * - "THUMBSUP" - 👍
- * - "SURPRISED" - 😮  
- * - "FIRE" - 🔥
- * - "CLAP" - 👏
- * - "LAUGH" - 😂
- * - "OK" - 👌
- * - "HEART" - ❤️
- * - "JIAYI" - 加一 +1
- * - "FACEPALM" - 🤦
- * - "SMILE" - 😊
- * - "THINKING" - 🤔 (may not be supported)
+ * - "THUMBSUP" - 👍 赞
+ * - "SURPRISED" - 😮 惊讶
+ * - "FIRE" - 🔥 火
+ * - "CLAP" - 👏 鼓掌
+ * - "LAUGH" - 😂 笑哭
+ * - "OK" - 👌 OK
+ * - "HEART" - ❤️ 爱心
+ * - "JIAYI" - +1 加一
+ * - "FACEPALM" - 🤦 捂脸
+ * - "SMILE" - 😊 微笑
+ * - "�они" - 🤔 思考 (OnIt / ONIT)
+ * - "DONE" - ✅ 完成
+ * - "OnIt" - 🏃 正在处理
  * 
  * @see https://open.feishu.cn/document/server-docs/im-v1/message-reaction/emojis-introduce
  */

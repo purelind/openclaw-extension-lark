@@ -9,7 +9,7 @@ import {
   resolveDefaultLarkAccountId,
   DEFAULT_ACCOUNT_ID,
 } from "./accounts.js";
-import { sendLarkTextMessage, deleteLarkMessage, looksLikeLarkId, normalizeLarkTarget } from "./send.js";
+import { sendLarkTextMessage, deleteLarkMessage, removeLarkReaction, looksLikeLarkId, normalizeLarkTarget } from "./send.js";
 import { getLarkClient } from "./client.js";
 import { startLarkWSClient, stopLarkWSClient, isLarkWSClientRunning } from "./ws-client.js";
 import { getPairing } from "./plugin-state.js";
@@ -313,18 +313,8 @@ export const larkPlugin = {
             }
           }
 
-          // Send typing indicator before processing
-          const replyTo = message.chatType === "p2p" ? message.senderId : message.chatId;
-          let typingMessageId: string | undefined;
-          
-          try {
-            const typingResult = await sendLarkTextMessage(replyTo, "🤔💭", { account });
-            if (typingResult.ok && typingResult.messageId) {
-              typingMessageId = typingResult.messageId;
-            }
-          } catch (err) {
-            log?.error?.(`[${account.accountId}] Failed to send typing indicator: ${String(err)}`);
-          }
+          // Get the ack reaction ID that was added in ws-client
+          const ackReactionId = (message as any)._ackReactionId as string | undefined;
 
           // Dispatch message through OpenClaw's agent pipeline
           try {
@@ -338,12 +328,12 @@ export const larkPlugin = {
               logger: log,
             });
           } finally {
-            // Delete typing indicator after reply is sent
-            if (typingMessageId) {
+            // Remove the ack reaction after reply is sent
+            if (ackReactionId) {
               try {
-                await deleteLarkMessage(typingMessageId, account);
+                await removeLarkReaction(message.messageId, ackReactionId, account);
               } catch (err) {
-                log?.error?.(`[${account.accountId}] Failed to delete typing indicator: ${String(err)}`);
+                log?.error?.(`[${account.accountId}] Failed to remove ack reaction: ${String(err)}`);
               }
             }
           }
