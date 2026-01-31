@@ -12,11 +12,24 @@ export interface PairingUtils {
   }) => Promise<{ code: string; created: boolean }>;
 }
 
+export interface PluginRuntime {
+  channel?: {
+    pairing?: PairingUtils;
+    routing?: {
+      resolveAgentRoute: (opts: Record<string, unknown>) => { sessionKey: string; agentId: string; accountId: string };
+    };
+    reply?: {
+      finalizeInboundContext: (ctx: Record<string, unknown>) => Record<string, unknown>;
+      createReplyDispatcherWithTyping: (opts: Record<string, unknown>) => Record<string, unknown>;
+      dispatchReplyFromConfig: (opts: Record<string, unknown>) => Promise<{ queuedFinal: boolean }>;
+      formatInboundEnvelope?: (opts: Record<string, unknown>) => string;
+    };
+  };
+}
+
 export interface PluginState {
   pairing?: PairingUtils;
-  runtime?: {
-    handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
-  };
+  runtime?: PluginRuntime;
 }
 
 // Global plugin state - set during plugin registration
@@ -31,9 +44,9 @@ export function getPluginState(): PluginState {
 }
 
 export function getPairing(): PairingUtils | undefined {
-  return pluginState.pairing;
+  return pluginState.pairing ?? pluginState.runtime?.channel?.pairing;
 }
 
-export function getRuntime(): PluginState["runtime"] {
+export function getRuntime(): PluginRuntime | undefined {
   return pluginState.runtime;
 }

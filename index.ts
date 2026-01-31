@@ -26,8 +26,9 @@ const plugin = {
     // Get pairing utilities from runtime.channel.pairing
     const pairing = api.runtime?.channel?.pairing;
     api.logger?.info(`[lark] pairing available: ${!!pairing}`);
+    api.logger?.info(`[lark] reply available: ${!!api.runtime?.channel?.reply}`);
     
-    // Store pairing utilities for use in channel gateway
+    // Store full runtime for use in channel gateway
     setPluginState({
       pairing,
       runtime: api.runtime,

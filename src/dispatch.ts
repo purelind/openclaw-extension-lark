@@ -1,45 +1,11 @@
 /**
  * Message dispatch helper - bridges Lark messages to OpenClaw's agent pipeline
  * 
- * Uses OpenClaw's internal dispatch function. This is a workaround since
- * the plugin runtime doesn't expose dispatchInboundMessage directly.
+ * Uses the plugin runtime's exposed APIs instead of internal imports.
  */
 
 import type { ResolvedLarkAccount, ParsedMessage } from "./types.js";
-
-// Dynamically import OpenClaw's internal modules
-// This works because the plugin runs in the same Node.js process
-let dispatchInboundMessage: ((params: Record<string, unknown>) => Promise<{ queuedFinal: boolean }>) | null = null;
-let finalizeInboundContext: ((ctx: Record<string, unknown>) => Record<string, unknown>) | null = null;
-let createReplyDispatcherWithTyping: ((opts: Record<string, unknown>) => Record<string, unknown>) | null = null;
-let resolveAgentRoute: ((opts: Record<string, unknown>) => { sessionKey: string; agentId: string; accountId: string }) | null = null;
-let formatInboundEnvelope: ((opts: Record<string, unknown>) => string) | null = null;
-
-async function ensureImports(): Promise<boolean> {
-  if (dispatchInboundMessage) return true;
-  
-  try {
-    const dispatchModule = await import("openclaw/dist/auto-reply/dispatch.js");
-    dispatchInboundMessage = dispatchModule.dispatchInboundMessage;
-    
-    const contextModule = await import("openclaw/dist/auto-reply/reply/inbound-context.js");
-    finalizeInboundContext = contextModule.finalizeInboundContext;
-    
-    const dispatcherModule = await import("openclaw/dist/auto-reply/reply/reply-dispatcher.js");
-    createReplyDispatcherWithTyping = dispatcherModule.createReplyDispatcherWithTyping;
-    
-    const routingModule = await import("openclaw/dist/routing/resolve-route.js");
-    resolveAgentRoute = routingModule.resolveAgentRoute;
-    
-    const envelopeModule = await import("openclaw/dist/auto-reply/envelope.js");
-    formatInboundEnvelope = envelopeModule.formatInboundEnvelope;
-    
-    return true;
-  } catch (err) {
-    console.error("[lark] Failed to import OpenClaw dispatch modules:", err);
-    return false;
-  }
-}
+import { getRuntime } from "./plugin-state.js";
 
 export interface DispatchOptions {
   account: ResolvedLarkAccount;
@@ -55,17 +21,20 @@ export interface DispatchOptions {
 export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolean> {
   const { account, message, cfg, sendReply, logger } = opts;
   
-  if (!await ensureImports()) {
-    logger?.error(`[${account.accountId}] Cannot dispatch: failed to import OpenClaw modules`);
+  const runtime = getRuntime();
+  if (!runtime?.channel) {
+    logger?.error(`[${account.accountId}] Cannot dispatch: plugin runtime not available`);
     return false;
   }
   
   try {
+    const { routing, reply, pairing } = runtime.channel;
+    
     // Resolve routing
     const chatType = message.chatType === "p2p" ? "direct" : "group";
     const peerId = chatType === "direct" ? message.senderId : message.chatId;
     
-    const route = resolveAgentRoute!({
+    const route = routing.resolveAgentRoute({
       cfg,
       channel: "lark",
       accountId: account.accountId,
@@ -75,19 +44,19 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
       },
     });
     
-    // Format the inbound message
+    // Format the inbound message envelope
     const senderLabel = message.senderId;
-    const body = formatInboundEnvelope!({
+    const body = reply.formatInboundEnvelope?.({
       channel: "Lark",
       from: senderLabel,
       timestamp: message.timestamp,
       body: message.text,
       chatType,
       sender: { id: message.senderId },
-    });
+    }) ?? `[Lark] ${message.text}`;
     
     // Build the context
-    const ctx = finalizeInboundContext!({
+    const ctx = reply.finalizeInboundContext({
       Body: body,
       RawBody: message.text,
       CommandBody: message.text,
@@ -104,13 +73,13 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
       MessageSid: message.messageId,
       Timestamp: message.timestamp,
       CommandAuthorized: true,
-      // For replies
+      // For routing replies back
       OriginatingChannel: "lark",
       OriginatingTo: message.chatType === "p2p" ? message.senderId : message.chatId,
     });
     
     // Create a reply dispatcher
-    const dispatcher = createReplyDispatcherWithTyping!({
+    const dispatcher = reply.createReplyDispatcherWithTyping({
       log: logger?.info,
       sendText: async (text: string) => {
         const to = message.chatType === "p2p" ? message.senderId : message.chatId;
@@ -122,17 +91,15 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
       stopTyping: async () => {},
     });
     
-    // Dispatch the message
-    const result = await dispatchInboundMessage!({
+    // Dispatch the message through the reply pipeline
+    const result = await reply.dispatchReplyFromConfig({
       ctx,
       cfg,
       dispatcher,
-      channel: "lark",
-      accountId: account.accountId,
     });
     
-    logger?.info(`[${account.accountId}] Dispatched message: queued=${result.queuedFinal}`);
-    return result.queuedFinal;
+    logger?.info(`[${account.accountId}] Dispatched message: queued=${result?.queuedFinal ?? false}`);
+    return result?.queuedFinal ?? false;
     
   } catch (err) {
     logger?.error(`[${account.accountId}] Dispatch error: ${String(err)}`);
