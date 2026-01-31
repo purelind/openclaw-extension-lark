@@ -1,5 +1,5 @@
 {
-  "name": "openclaw-extension-lark",
+  "name": "lark",
   "version": "0.1.0",
   "description": "Lark/Feishu (飞书) channel plugin for OpenClaw",
   "type": "module",
