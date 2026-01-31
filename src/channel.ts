@@ -159,6 +159,34 @@ export const larkPlugin = {
       });
       return { channel: "lark", ...result };
     },
+    sendMedia: async ({
+      cfg,
+      to,
+      text,
+      mediaUrl,
+      accountId,
+      replyToId,
+    }: {
+      cfg: OpenClawConfig;
+      to: string;
+      text?: string;
+      mediaUrl?: string;
+      accountId?: string;
+      replyToId?: string;
+    }) => {
+      const account = resolveLarkAccount({ cfg, accountId });
+      // For now, just send text if there's media URL mentioned
+      // TODO: Implement proper media upload and sending
+      const messageText = text || (mediaUrl ? `[Media: ${mediaUrl}]` : "");
+      if (!messageText) {
+        return { channel: "lark", ok: false, error: "No content to send" };
+      }
+      const result = await sendLarkTextMessage(to, messageText, {
+        account,
+        replyToMessageId: replyToId,
+      });
+      return { channel: "lark", ...result };
+    },
   },
 
   status: {
