@@ -18,18 +18,34 @@ export interface DispatchOptions {
 /**
  * Create a simple reply dispatcher that matches OpenClaw's expected interface
  */
-function createSimpleDispatcher(sendReply: (text: string) => Promise<void>) {
+function createSimpleDispatcher(
+  sendReply: (text: string) => Promise<void>,
+  logger?: { info: (msg: string) => void; error: (msg: string) => void }
+) {
   const queuedCounts = { tool: 0, block: 0, final: 0 };
   let sendChain = Promise.resolve();
   
   const enqueue = (kind: "tool" | "block" | "final", payload: { text?: string }) => {
-    const text = payload?.text;
-    if (!text) return false;
+    const text = payload?.text?.trim();
+    logger?.info(`[dispatcher] ${kind} called, text length: ${text?.length ?? 0}`);
+    
+    if (!text) {
+      logger?.info(`[dispatcher] ${kind} skipped - no text`);
+      return false;
+    }
     
     queuedCounts[kind] += 1;
     sendChain = sendChain
-      .then(() => sendReply(text))
-      .catch((err) => console.error(`[lark] Send error:`, err));
+      .then(() => {
+        logger?.info(`[dispatcher] sending ${kind}: ${text.substring(0, 50)}...`);
+        return sendReply(text);
+      })
+      .then(() => {
+        logger?.info(`[dispatcher] ${kind} sent successfully`);
+      })
+      .catch((err) => {
+        logger?.error(`[dispatcher] ${kind} send error: ${String(err)}`);
+      });
     
     return true;
   };
@@ -89,6 +105,7 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
     }) ?? `[Lark] ${senderLabel}: ${message.text}`;
     
     // Build the context
+    // Note: Don't set OriginatingChannel so replies go through our dispatcher
     const ctx = reply.finalizeInboundContext({
       Body: body,
       RawBody: message.text,
@@ -106,16 +123,13 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
       MessageSid: message.messageId,
       Timestamp: message.timestamp,
       CommandAuthorized: true,
-      // For routing replies back
-      OriginatingChannel: "lark",
-      OriginatingTo: message.chatType === "p2p" ? message.senderId : message.chatId,
     });
     
     // Create a simple dispatcher with required methods
     const replyTo = message.chatType === "p2p" ? message.senderId : message.chatId;
     const dispatcher = createSimpleDispatcher(async (text) => {
       await sendReply(replyTo, text);
-    });
+    }, logger);
     
     // Dispatch the message through the reply pipeline
     const result = await reply.dispatchReplyFromConfig({
