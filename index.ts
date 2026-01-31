@@ -23,6 +23,10 @@ const plugin = {
    * Register the plugin with OpenClaw
    */
   register(api: OpenClawPluginApi) {
+    // Debug: check what's available on the API
+    api.logger?.info(`[lark] API keys: ${Object.keys(api).join(", ")}`);
+    api.logger?.info(`[lark] pairing available: ${!!api.pairing}`);
+    
     // Store pairing utilities for use in channel gateway
     setPluginState({
       pairing: api.pairing,

@@ -195,6 +195,7 @@ export const larkPlugin = {
       const { account, cfg, setStatus, log, runtime } = ctx;
       // Get pairing utilities from plugin state (stored during registration)
       const pairing = getPairing();
+      log?.info(`[${account.accountId}] pairing utils available: ${!!pairing}`);
       const apiClient = getLarkClient(account);
 
       if (!apiClient) {
