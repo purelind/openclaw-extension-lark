@@ -26,9 +26,8 @@ interface WSClientState {
 // Store active WebSocket clients by account
 const wsClients = new Map<string, WSClientState>();
 
-// Lark supported emoji types:
-// THUMBSUP, SURPRISED, FIRE, CLAP, LAUGH, OK, HEART, JIAYI, FACEPALM, SMILE, DONE, OnIt
-// OnIt = 🌀 正在处理 (loading animation) - default for ack reaction
+// Lark emoji types for ack reaction: Typing, OnIt, DONE, THINKING, etc.
+// Full list: https://open.feishu.cn/document/server-docs/im-v1/message-reaction/emojis-introduce
 
 // Message ID deduplication cache (TTL: 5 minutes)
 const processedMessages = new Map<string, number>();
