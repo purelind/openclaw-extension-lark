@@ -202,6 +202,8 @@ export async function addLarkReaction(
   }
 
   try {
+    console.log(`[lark] Adding reaction: messageId=${messageId} emoji=${emojiType}`);
+    
     // Use im.v1.message.reaction API
     const res = await client.im.messageReaction.create({
       path: { message_id: messageId },
@@ -212,8 +214,9 @@ export async function addLarkReaction(
       },
     });
 
+    console.log(`[lark] Reaction response: code=${res.code} msg=${res.msg} data=${JSON.stringify(res.data)}`);
+
     if (res.code !== 0) {
-      console.error(`[lark] Reaction API error: code=${res.code} msg=${res.msg}`);
       return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
     }
 

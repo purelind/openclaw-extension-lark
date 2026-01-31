@@ -117,7 +117,8 @@ export function startLarkWSClient(opts: {
 
       // Add thinking reaction to user's message to show we're processing
       // This will be removed after reply is sent (handled in channel.ts)
-      addLarkReaction(parsed.messageId, "OnIt", account)
+      // Try "DONE" emoji type as it's commonly supported
+      addLarkReaction(parsed.messageId, "DONE", account)
         .then((result) => {
           if (result.ok) {
             // Store reaction ID for later removal
