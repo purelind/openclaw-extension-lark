@@ -26,43 +26,9 @@ interface WSClientState {
 // Store active WebSocket clients by account
 const wsClients = new Map<string, WSClientState>();
 
-// Map common emoji names to Lark equivalents
-// Lark supported: THUMBSUP, SURPRISED, FIRE, CLAP, LAUGH, OK, HEART, JIAYI, FACEPALM, SMILE, DONE, OnIt
-// OnIt = 🌀 正在处理 (loading animation) - used for ack reaction
-const EMOJI_MAP: Record<string, string> = {
-  // Discord/common names -> Lark names
-  "typing": "OnIt",
-  "Typing": "OnIt",
-  "working": "OnIt",
-  "thinking": "OnIt",
-  "processing": "OnIt",
-  "loading": "OnIt",
-  "eyes": "OnIt",
-  "👀": "OnIt",
-  "👍": "THUMBSUP",
-  "thumbsup": "THUMBSUP",
-  "thumbs_up": "THUMBSUP",
-  "+1": "JIAYI",
-  "fire": "FIRE",
-  "🔥": "FIRE",
-  "heart": "HEART",
-  "❤️": "HEART",
-  "clap": "CLAP",
-  "👏": "CLAP",
-  "ok": "OK",
-  "👌": "OK",
-  "smile": "SMILE",
-  "😊": "SMILE",
-  "laugh": "LAUGH",
-  "😂": "LAUGH",
-  "done": "DONE",
-  "check": "DONE",
-  "✅": "DONE",
-};
-
-export function mapToLarkEmoji(emoji: string): string {
-  return EMOJI_MAP[emoji] ?? EMOJI_MAP[emoji.toLowerCase()] ?? emoji;
-}
+// Lark supported emoji types:
+// THUMBSUP, SURPRISED, FIRE, CLAP, LAUGH, OK, HEART, JIAYI, FACEPALM, SMILE, DONE, OnIt
+// OnIt = 🌀 正在处理 (loading animation) - default for ack reaction
 
 // Message ID deduplication cache (TTL: 5 minutes)
 const processedMessages = new Map<string, number>();
@@ -154,12 +120,10 @@ export function startLarkWSClient(opts: {
 
       logger?.info(`[${account.accountId}] Received message from ${parsed.senderId}: ${text.substring(0, 50)}...`);
 
-      // Add thinking reaction to user's message to show we're processing
+      // Add ack reaction to user's message to show we're processing
       // This will be removed after reply is sent (handled in channel.ts)
-      // Map emoji name to Lark equivalent (e.g., "Typing" -> "OnIt")
-      const larkEmoji = mapToLarkEmoji(ackReaction);
       try {
-        const result = await addLarkReaction(parsed.messageId, larkEmoji, account);
+        const result = await addLarkReaction(parsed.messageId, ackReaction, account);
         if (result.ok) {
           // Store reaction ID for later removal
           (parsed as any)._ackReactionId = result.reactionId;
