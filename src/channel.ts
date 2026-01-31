@@ -13,6 +13,7 @@ import { sendLarkTextMessage, looksLikeLarkId, normalizeLarkTarget } from "./sen
 import { getLarkClient } from "./client.js";
 import { startLarkWSClient, stopLarkWSClient, isLarkWSClientRunning } from "./ws-client.js";
 import { getPairing } from "./plugin-state.js";
+import { dispatchLarkMessage } from "./dispatch.js";
 
 // Note: These types would be imported from openclaw/plugin-sdk in production
 interface ChannelMeta {
@@ -196,14 +197,11 @@ export const larkPlugin = {
     startAccount: async (ctx: {
       account: ResolvedLarkAccount;
       cfg: OpenClawConfig;
-      runtime?: {
-        handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
-      };
       setStatus: (patch: Record<string, unknown>) => void;
       log?: { info: (msg: string) => void; error: (msg: string) => void; warn?: (msg: string) => void };
       abortSignal?: AbortSignal;
     }) => {
-      const { account, cfg, setStatus, log, runtime } = ctx;
+      const { account, cfg, setStatus, log } = ctx;
       // Get pairing utilities from plugin state (stored during registration)
       const pairing = getPairing();
       log?.info(`[${account.accountId}] pairing utils available: ${!!pairing}`);
@@ -287,18 +285,15 @@ export const larkPlugin = {
             }
           }
 
-          // Route message through OpenClaw's message pipeline
-          await runtime?.handleInboundMessage?.({
-            channel: "lark",
-            accountId: message.accountId,
-            senderId: message.senderId,
-            chatId: message.chatId,
-            chatType: message.chatType === "p2p" ? "direct" : "group",
-            text: message.text,
-            messageId: message.messageId,
-            replyToId: message.parentId,
-            timestamp: message.timestamp,
-            mentions: message.mentions,
+          // Dispatch message through OpenClaw's agent pipeline
+          await dispatchLarkMessage({
+            account,
+            message,
+            cfg,
+            sendReply: async (to, text) => {
+              await sendLarkTextMessage(to, text, { account });
+            },
+            logger: log,
           });
         },
         logger: log,
