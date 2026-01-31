@@ -25,6 +25,30 @@ interface WSClientState {
 // Store active WebSocket clients by account
 const wsClients = new Map<string, WSClientState>();
 
+// Message ID deduplication cache (TTL: 5 minutes)
+const processedMessages = new Map<string, number>();
+const MESSAGE_DEDUPE_TTL_MS = 5 * 60 * 1000;
+
+function shouldProcessMessage(messageId: string): boolean {
+  const now = Date.now();
+  
+  // Clean up old entries
+  for (const [id, timestamp] of processedMessages) {
+    if (now - timestamp > MESSAGE_DEDUPE_TTL_MS) {
+      processedMessages.delete(id);
+    }
+  }
+  
+  // Check if already processed
+  if (processedMessages.has(messageId)) {
+    return false;
+  }
+  
+  // Mark as processed
+  processedMessages.set(messageId, now);
+  return true;
+}
+
 /**
  * Start a WebSocket client for the given account
  */
@@ -81,6 +105,12 @@ export function startLarkWSClient(opts: {
         timestamp: parseInt(message.create_time, 10),
         accountId: account.accountId,
       };
+
+      // Deduplicate messages (Lark may send duplicate events)
+      if (!shouldProcessMessage(parsed.messageId)) {
+        logger?.info(`[${account.accountId}] Skipping duplicate message: ${parsed.messageId}`);
+        return;
+      }
 
       logger?.info(`[${account.accountId}] Received message from ${parsed.senderId}: ${text.substring(0, 50)}...`);
 
