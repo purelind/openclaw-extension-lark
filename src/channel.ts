@@ -10,8 +10,8 @@ import {
   DEFAULT_ACCOUNT_ID,
 } from "./accounts.js";
 import { sendLarkTextMessage, looksLikeLarkId, normalizeLarkTarget } from "./send.js";
-import { resolveWebhookPath, createLarkEventDispatcher } from "./webhook.js";
 import { getLarkClient } from "./client.js";
+import { startLarkWSClient, stopLarkWSClient, isLarkWSClientRunning } from "./ws-client.js";
 
 // Note: These types would be imported from openclaw/plugin-sdk in production
 interface ChannelMeta {
@@ -43,7 +43,7 @@ const meta: ChannelMeta = {
   detailLabel: "Lark",
   docsPath: "/channels/lark",
   docsLabel: "lark",
-  blurb: "Messaging via Lark/Feishu Bot API.",
+  blurb: "Messaging via Lark/Feishu Bot API with WebSocket.",
   systemImage: "message.fill",
   aliases: ["feishu", "飞书"],
   order: 70,
@@ -157,13 +157,11 @@ export const larkPlugin = {
       lastError: null,
     },
     probeAccount: async ({ account }: { account: ResolvedLarkAccount }) => {
-      // Try to get a client - this validates credentials
       const client = getLarkClient(account);
       if (!client) {
         return { ok: false, error: "Not configured" };
       }
-      // Could add an API call here to verify credentials
-      return { ok: true };
+      return { ok: true, wsRunning: isLarkWSClientRunning(account.accountId) };
     },
     buildAccountSnapshot: ({
       account,
@@ -177,7 +175,7 @@ export const larkPlugin = {
       enabled: account.enabled,
       configured: account.configured,
       running: runtime?.running ?? false,
-      connected: runtime?.running ?? false,
+      connected: isLarkWSClientRunning(account.accountId),
       lastStartAt: runtime?.lastStartAt ?? null,
     }),
   },
@@ -186,24 +184,33 @@ export const larkPlugin = {
     startAccount: async (ctx: {
       account: ResolvedLarkAccount;
       cfg: OpenClawConfig;
-      runtime?: unknown;
+      runtime?: {
+        handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
+      };
       setStatus: (patch: Record<string, unknown>) => void;
       log?: { info: (msg: string) => void; error: (msg: string) => void };
       abortSignal?: AbortSignal;
     }) => {
       const { account, setStatus, log, runtime } = ctx;
-      const webhookPath = resolveWebhookPath(account);
+      const apiClient = getLarkClient(account);
 
-      // Create event dispatcher with message handler
-      const dispatcher = createLarkEventDispatcher({
+      if (!apiClient) {
+        log?.error(`[${account.accountId}] Cannot start: missing credentials`);
+        setStatus({
+          accountId: account.accountId,
+          running: false,
+          lastError: "Missing appId or appSecret",
+        });
+        return () => {};
+      }
+
+      // Start WebSocket client
+      const cleanup = startLarkWSClient({
         account,
+        apiClient,
         onMessage: async (message) => {
           // Route message through OpenClaw's message pipeline
-          const rt = runtime as {
-            handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
-          } | undefined;
-          
-          await rt?.handleInboundMessage?.({
+          await runtime?.handleInboundMessage?.({
             channel: "lark",
             accountId: message.accountId,
             senderId: message.senderId,
@@ -216,19 +223,20 @@ export const larkPlugin = {
             mentions: message.mentions,
           });
         },
+        logger: log,
       });
 
       setStatus({
         accountId: account.accountId,
         running: true,
         lastStartAt: Date.now(),
-        dispatcher,
       });
 
-      log?.info(`[${account.accountId}] Lark channel started (webhook=${webhookPath})`);
+      log?.info(`[${account.accountId}] Lark channel started (WebSocket mode)`);
 
       // Return cleanup function
       return () => {
+        cleanup();
         setStatus({
           accountId: account.accountId,
           running: false,

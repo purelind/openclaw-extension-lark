@@ -5,9 +5,10 @@ Lark/Feishu (飞书) channel plugin for [OpenClaw](https://github.com/openclaw/o
 ## Features
 
 - 📨 Send and receive messages via Lark/Feishu Bot
+- 🔌 **WebSocket long connection** — no public URL required!
 - 👥 Support for direct messages and group chats
 - 🖼️ Media support (images, files)
-- 🔒 Webhook verification and security
+- 🔒 Works behind firewalls and NAT
 
 ## Installation
 
@@ -31,37 +32,81 @@ Add to your OpenClaw config:
     lark: {
       enabled: true,
       appId: "YOUR_APP_ID",
-      appSecret: "YOUR_APP_SECRET",
-      // Verification token for webhook
-      verificationToken: "YOUR_VERIFICATION_TOKEN",
-      // Optional: Encrypt key for message decryption
-      encryptKey: "YOUR_ENCRYPT_KEY"
+      appSecret: "YOUR_APP_SECRET"
     }
   }
 }
 ```
 
-## Setup
+### Multi-account support
 
-1. Create a Lark/Feishu app at [Feishu Open Platform](https://open.feishu.cn/)
-2. Enable Bot capability
-3. Configure webhook URL: `https://your-gateway/webhook/lark`
-4. Subscribe to message events
-5. Add app credentials to OpenClaw config
+```json5
+{
+  channels: {
+    lark: {
+      accounts: {
+        work: {
+          appId: "cli_work_app",
+          appSecret: "secret1",
+          enabled: true
+        },
+        personal: {
+          appId: "cli_personal_app", 
+          appSecret: "secret2",
+          enabled: true
+        }
+      }
+    }
+  }
+}
+```
+
+## Feishu Setup
+
+1. **Create App**: Go to [Feishu Open Platform](https://open.feishu.cn/) and create a self-built app
+
+2. **Enable Bot**: In your app settings, enable the Bot capability
+
+3. **Add Permissions**:
+   - `im:message:send_as_bot` — Send messages as bot
+   - `im:message.p2p_msg:readonly` — Receive DM messages
+   - `im:message.group_at_msg:readonly` — Receive group @mentions
+   - `im:message.group_msg` — Receive all group messages (optional)
+
+4. **Configure Events**:
+   - Go to "Events and Callbacks" (事件与回调)
+   - Set subscription mode to **"Long Connection"** (长连接) — Recommended!
+   - Add event: `im.message.receive_v1`
+
+5. **Publish App**: Submit for review and publish
+
+## Why WebSocket?
+
+Traditional webhook requires a public URL, SSL certificates, and firewall configuration. WebSocket long connection mode:
+
+- ✅ No public IP or domain needed
+- ✅ No ngrok or tunnel tools
+- ✅ No encryption/decryption handling
+- ✅ Works behind corporate firewalls
+- ✅ 5-minute setup!
 
 ## Development
 
 ```bash
 # Install dependencies
-npm install
+pnpm install
 
 # Run tests
-npm test
+pnpm test
 
 # Type check
-npm run typecheck
+pnpm run typecheck
 ```
 
 ## License
 
 MIT
+
+## Authors
+
+- Leaf & Luna 🌙

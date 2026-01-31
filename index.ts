@@ -1,25 +1,27 @@
 /**
  * OpenClaw Lark/Feishu Channel Plugin
  *
- * Provides messaging integration with Lark (飞书) via the official SDK.
+ * Provides messaging integration with Lark (飞书) via WebSocket long connection.
+ * No public URL required - works behind firewalls and NAT.
  */
 
 import * as lark from "@larksuiteoapi/node-sdk";
 import { larkPlugin } from "./src/channel.js";
-import { handleLarkWebhookRequest, resolveWebhookPath } from "./src/webhook.js";
-import { resolveLarkAccount } from "./src/accounts.js";
+import { resolveLarkAccount, listLarkAccountIds } from "./src/accounts.js";
+import { getLarkClient } from "./src/client.js";
+import { startLarkWSClient, stopLarkWSClient } from "./src/ws-client.js";
 
 // Store runtime reference
 let pluginRuntime: OpenClawPluginRuntime | undefined;
 
-// Store dispatchers by account
-const dispatchers = new Map<string, lark.EventDispatcher>();
+// Store cleanup functions by account
+const cleanupFunctions = new Map<string, () => void>();
 
 // Plugin manifest
 const plugin = {
   id: "lark",
   name: "Lark/飞书",
-  description: "Lark/Feishu channel plugin for OpenClaw",
+  description: "Lark/Feishu channel plugin for OpenClaw (WebSocket mode)",
   configSchema: {
     type: "object",
     additionalProperties: false,
@@ -35,96 +37,64 @@ const plugin = {
     // Register the channel
     api.registerChannel({ plugin: larkPlugin });
 
-    // Register HTTP handler for webhooks
-    api.registerHttpHandler(async (req, res, next) => {
-      // Find the appropriate account/dispatcher
-      const accounts = larkPlugin.config.listAccountIds(api.config);
-      
-      for (const accountId of accounts) {
-        const account = resolveLarkAccount({ cfg: api.config, accountId });
-        if (!account.enabled) continue;
+    api.logger?.info("[lark] Plugin registered (WebSocket mode)");
+  },
 
-        const webhookPath = resolveWebhookPath(account);
-        const url = new URL(req.url ?? "/", "http://localhost");
-        
-        if (!url.pathname.startsWith(webhookPath)) continue;
+  /**
+   * Start the plugin - called when gateway starts
+   */
+  async start(api: OpenClawPluginApi) {
+    const accountIds = listLarkAccountIds(api.config);
 
-        // Get or create dispatcher for this account
-        let dispatcher = dispatchers.get(accountId);
-        if (!dispatcher) {
-          dispatcher = new lark.EventDispatcher({
-            encryptKey: account.config.encryptKey,
-            verificationToken: account.config.verificationToken,
-            loggerLevel: lark.LoggerLevel.warn,
-          });
+    for (const accountId of accountIds) {
+      const account = resolveLarkAccount({ cfg: api.config, accountId });
 
-          // Register message handler
-          dispatcher.register({
-            "im.message.receive_v1": async (data) => {
-              const sender = data.sender;
-              const message = data.message;
-
-              // Parse text content
-              let text = "";
-              try {
-                if (message.message_type === "text") {
-                  const content = JSON.parse(message.content);
-                  text = content.text ?? "";
-                }
-              } catch {
-                // Failed to parse
-              }
-
-              // Route through OpenClaw pipeline
-              await pluginRuntime?.handleInboundMessage?.({
-                channel: "lark",
-                accountId: account.accountId,
-                senderId: sender.sender_id?.open_id ?? "",
-                chatId: message.chat_id,
-                chatType: message.chat_type === "p2p" ? "direct" : "group",
-                text,
-                messageId: message.message_id,
-                replyToId: message.parent_id,
-                timestamp: parseInt(message.create_time, 10),
-                mentions: message.mentions?.map((m) => ({
-                  id: m.id?.open_id ?? "",
-                  name: m.name ?? "",
-                })) ?? [],
-              });
-            },
-          });
-
-          dispatchers.set(accountId, dispatcher);
-        }
-
-        // Handle the webhook
-        const result = await handleLarkWebhookRequest(
-          dispatcher,
-          {
-            method: req.method ?? "GET",
-            url: req.url ?? "/",
-            headers: req.headers as Record<string, string | string[] | undefined>,
-            body: req.body,
-          },
-          webhookPath
-        );
-
-        if (result) {
-          res.status(result.status);
-          if (result.body) {
-            res.json(result.body);
-          } else {
-            res.end();
-          }
-          return;
-        }
+      if (!account.enabled || !account.configured) {
+        api.logger?.info(`[lark] Account ${accountId} skipped (disabled or not configured)`);
+        continue;
       }
 
-      // Not handled, pass to next
-      next?.();
-    });
+      const apiClient = getLarkClient(account);
+      if (!apiClient) {
+        api.logger?.error(`[lark] Account ${accountId}: missing credentials`);
+        continue;
+      }
 
-    api.logger?.info("[lark] Plugin registered with official SDK");
+      // Start WebSocket client
+      const cleanup = startLarkWSClient({
+        account,
+        apiClient,
+        onMessage: async (message) => {
+          await pluginRuntime?.handleInboundMessage?.({
+            channel: "lark",
+            accountId: message.accountId,
+            senderId: message.senderId,
+            chatId: message.chatId,
+            chatType: message.chatType === "p2p" ? "direct" : "group",
+            text: message.text,
+            messageId: message.messageId,
+            replyToId: message.parentId,
+            timestamp: message.timestamp,
+            mentions: message.mentions,
+          });
+        },
+        logger: api.logger,
+      });
+
+      cleanupFunctions.set(accountId, cleanup);
+      api.logger?.info(`[lark] Account ${accountId} started (WebSocket)`);
+    }
+  },
+
+  /**
+   * Stop the plugin - called when gateway stops
+   */
+  async stop(api: OpenClawPluginApi) {
+    for (const [accountId, cleanup] of cleanupFunctions) {
+      cleanup();
+      api.logger?.info(`[lark] Account ${accountId} stopped`);
+    }
+    cleanupFunctions.clear();
   },
 };
 
@@ -141,18 +111,6 @@ interface OpenClawPluginApi {
     error: (msg: string) => void;
   };
   registerChannel: (opts: { plugin: unknown }) => void;
-  registerHttpHandler: (
-    handler: (
-      req: { method?: string; url?: string; headers: unknown; body?: unknown },
-      res: {
-        status: (code: number) => void;
-        setHeader: (key: string, value: string) => void;
-        json: (body: unknown) => void;
-        end: () => void;
-      },
-      next?: () => void
-    ) => Promise<void>
-  ) => void;
 }
 
 export default plugin;
