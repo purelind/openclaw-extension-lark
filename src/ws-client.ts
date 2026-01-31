@@ -7,7 +7,6 @@
 
 import * as lark from "@larksuiteoapi/node-sdk";
 import type { ResolvedLarkAccount, ParsedMessage } from "./types.js";
-import { addLarkReaction } from "./send.js";
 
 /**
  * Message handler callback type
@@ -115,19 +114,7 @@ export function startLarkWSClient(opts: {
 
       logger?.info(`[${account.accountId}] Received message from ${parsed.senderId}: ${text.substring(0, 50)}...`);
 
-      // Add "OK" reaction to acknowledge receipt (THINKING may not be supported)
-      addLarkReaction(parsed.messageId, "OK", account)
-        .then((result) => {
-          if (!result.ok) {
-            logger?.error(`[${account.accountId}] Failed to add ack reaction: ${result.error}`);
-          } else {
-            logger?.info(`[${account.accountId}] Added ack reaction to message`);
-          }
-        })
-        .catch((err) => {
-          logger?.error(`[${account.accountId}] Reaction exception: ${String(err)}`);
-        });
-
+      // Note: Typing indicator is handled in channel.ts, not here
       await onMessage(parsed);
     },
   });

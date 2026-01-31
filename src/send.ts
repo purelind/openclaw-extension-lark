@@ -261,6 +261,37 @@ export async function removeLarkReaction(
 }
 
 /**
+ * Delete a message
+ */
+export async function deleteLarkMessage(
+  messageId: string,
+  account: ResolvedLarkAccount
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getLarkClient(account);
+
+  if (!client) {
+    return { ok: false, error: "Lark client not configured" };
+  }
+
+  try {
+    const res = await client.im.message.delete({
+      path: { message_id: messageId },
+    });
+
+    if (res.code !== 0) {
+      return { ok: false, error: res.msg || `Lark API error: ${res.code}` };
+    }
+
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/**
  * Normalize a Lark target ID
  */
 export function normalizeLarkTarget(target: string): string {
