@@ -16,6 +16,34 @@ export interface DispatchOptions {
 }
 
 /**
+ * Create a simple reply dispatcher that matches OpenClaw's expected interface
+ */
+function createSimpleDispatcher(sendReply: (text: string) => Promise<void>) {
+  const queuedCounts = { tool: 0, block: 0, final: 0 };
+  let sendChain = Promise.resolve();
+  
+  const enqueue = (kind: "tool" | "block" | "final", payload: { text?: string }) => {
+    const text = payload?.text;
+    if (!text) return false;
+    
+    queuedCounts[kind] += 1;
+    sendChain = sendChain
+      .then(() => sendReply(text))
+      .catch((err) => console.error(`[lark] Send error:`, err));
+    
+    return true;
+  };
+  
+  return {
+    sendToolResult: (payload: { text?: string }) => enqueue("tool", payload),
+    sendBlockReply: (payload: { text?: string }) => enqueue("block", payload),
+    sendFinalReply: (payload: { text?: string }) => enqueue("final", payload),
+    waitForIdle: () => sendChain,
+    getQueuedCounts: () => ({ ...queuedCounts }),
+  };
+}
+
+/**
  * Dispatch a Lark message to the OpenClaw agent pipeline
  */
 export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolean> {
@@ -28,7 +56,12 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
   }
   
   try {
-    const { routing, reply, pairing } = runtime.channel;
+    const { routing, reply } = runtime.channel;
+    
+    if (!routing?.resolveAgentRoute || !reply?.finalizeInboundContext || !reply?.dispatchReplyFromConfig) {
+      logger?.error(`[${account.accountId}] Cannot dispatch: required runtime methods not available`);
+      return false;
+    }
     
     // Resolve routing
     const chatType = message.chatType === "p2p" ? "direct" : "group";
@@ -53,7 +86,7 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
       body: message.text,
       chatType,
       sender: { id: message.senderId },
-    }) ?? `[Lark] ${message.text}`;
+    }) ?? `[Lark] ${senderLabel}: ${message.text}`;
     
     // Build the context
     const ctx = reply.finalizeInboundContext({
@@ -78,17 +111,10 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
       OriginatingTo: message.chatType === "p2p" ? message.senderId : message.chatId,
     });
     
-    // Create a reply dispatcher
-    const dispatcher = reply.createReplyDispatcherWithTyping({
-      log: logger?.info,
-      sendText: async (text: string) => {
-        const to = message.chatType === "p2p" ? message.senderId : message.chatId;
-        await sendReply(to, text);
-      },
-      sendTyping: async () => {
-        // Lark doesn't have typing indicators via API
-      },
-      stopTyping: async () => {},
+    // Create a simple dispatcher with required methods
+    const replyTo = message.chatType === "p2p" ? message.senderId : message.chatId;
+    const dispatcher = createSimpleDispatcher(async (text) => {
+      await sendReply(replyTo, text);
     });
     
     // Dispatch the message through the reply pipeline
