@@ -1,0 +1,44 @@
+{
+  "name": "openclaw-extension-lark",
+  "version": "0.1.0",
+  "description": "Lark/Feishu (飞书) channel plugin for OpenClaw",
+  "type": "module",
+  "main": "index.ts",
+  "openclaw": {
+    "extensions": ["./index.ts"],
+    "channel": {
+      "id": "lark",
+      "label": "Lark/飞书",
+      "selectionLabel": "Lark/Feishu (飞书)",
+      "docsPath": "/channels/lark",
+      "docsLabel": "lark",
+      "blurb": "Messaging via Lark/Feishu Bot API.",
+      "order": 70,
+      "aliases": ["feishu", "飞书"]
+    }
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src/",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "openclaw",
+    "lark",
+    "feishu",
+    "飞书",
+    "chatbot",
+    "plugin"
+  ],
+  "author": "Leaf & Luna",
+  "license": "MIT",
+  "peerDependencies": {
+    "openclaw": ">=2025.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
