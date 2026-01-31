@@ -17,35 +17,21 @@ export interface DispatchOptions {
 
 /**
  * Create a simple reply dispatcher that matches OpenClaw's expected interface
+ * Note: With OriginatingChannel set, replies route through OpenClaw's outbound system,
+ * so this dispatcher is mainly a fallback.
  */
-function createSimpleDispatcher(
-  sendReply: (text: string) => Promise<void>,
-  logger?: { info: (msg: string) => void; error: (msg: string) => void }
-) {
+function createSimpleDispatcher(sendReply: (text: string) => Promise<void>) {
   const queuedCounts = { tool: 0, block: 0, final: 0 };
   let sendChain = Promise.resolve();
   
   const enqueue = (kind: "tool" | "block" | "final", payload: { text?: string }) => {
     const text = payload?.text?.trim();
-    logger?.info(`[dispatcher] ${kind} called, text length: ${text?.length ?? 0}`);
-    
-    if (!text) {
-      logger?.info(`[dispatcher] ${kind} skipped - no text`);
-      return false;
-    }
+    if (!text) return false;
     
     queuedCounts[kind] += 1;
     sendChain = sendChain
-      .then(() => {
-        logger?.info(`[dispatcher] sending ${kind}: ${text.substring(0, 50)}...`);
-        return sendReply(text);
-      })
-      .then(() => {
-        logger?.info(`[dispatcher] ${kind} sent successfully`);
-      })
-      .catch((err) => {
-        logger?.error(`[dispatcher] ${kind} send error: ${String(err)}`);
-      });
+      .then(() => sendReply(text))
+      .catch((err) => console.error(`[lark] ${kind} send error:`, err));
     
     return true;
   };
@@ -132,7 +118,7 @@ export async function dispatchLarkMessage(opts: DispatchOptions): Promise<boolea
     // Create a simple dispatcher with required methods
     const dispatcher = createSimpleDispatcher(async (text) => {
       await sendReply(replyTo, text);
-    }, logger);
+    });
     
     // Dispatch the message through the reply pipeline
     const result = await reply.dispatchReplyFromConfig({

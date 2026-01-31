@@ -1,157 +1,154 @@
-# openclaw-extension-lark
+# Lark/飞书 Channel Plugin for OpenClaw
 
-Lark/Feishu (飞书) channel plugin for [OpenClaw](https://github.com/openclaw/openclaw).
+Connect OpenClaw to Lark (飞书) using the official Bot API with WebSocket long connection.
 
 ## Features
 
-- 📨 Send and receive messages via Lark/Feishu Bot
-- 🔌 **WebSocket long connection** — no public URL required!
-- 👥 Support for direct messages and group chats
-- 🖼️ Media support (images, files)
-- 🔒 Works behind firewalls and NAT
+- ✅ **WebSocket Connection** - No public URL required, uses Lark's long connection mode
+- ✅ **DM Support** - Direct messages with pairing-based access control
+- ✅ **Group Chat** - Support for group conversations
+- ✅ **Message Deduplication** - Handles Lark's duplicate event delivery
+- ✅ **International Support** - Works with both Lark (international) and Feishu (China)
 
 ## Installation
 
-```bash
-openclaw plugins install /path/to/openclaw-extension-lark
-```
-
-Or for development:
+This plugin is auto-loaded by OpenClaw from the extensions directory.
 
 ```bash
-openclaw plugins install -l /path/to/openclaw-extension-lark
+# Clone to extensions directory
+cd ~/.openclaw/extensions
+git clone https://github.com/your-repo/lark.git
+
+# Install dependencies
+cd lark
+npm install
 ```
 
 ## Configuration
 
-Add to your OpenClaw config:
+Add to your `~/.openclaw/config.yaml`:
 
-```json5
-{
-  channels: {
-    lark: {
-      enabled: true,
-      appId: "YOUR_APP_ID",
-      appSecret: "YOUR_APP_SECRET"
-    }
-  }
-}
+### China (飞书) - Default
+
+```yaml
+channels:
+  lark:
+    enabled: true
+    appId: "cli_your_app_id"
+    appSecret: "your_app_secret"
 ```
 
-### Feishu vs Lark (International)
+### International (Lark)
 
-By default, the plugin connects to **Feishu** (飞书, China mainland API).
-For international **Lark**, add `international: true`:
-
-```json5
-{
-  channels: {
-    lark: {
-      appId: "YOUR_APP_ID",
-      appSecret: "YOUR_APP_SECRET",
-      international: true  // Use Lark (international) instead of Feishu
-    }
-  }
-}
+```yaml
+channels:
+  lark:
+    enabled: true
+    appId: "cli_your_app_id"
+    appSecret: "your_app_secret"
+    international: true  # Use Lark domain instead of Feishu
 ```
 
-| Setting | API Domain | Region |
-|---------|-----------|--------|
-| `international: false` (default) | `open.feishu.cn` | China mainland |
-| `international: true` | `open.larksuite.com` | International |
+### Multiple Accounts
 
-### Multi-account support
-
-```json5
-{
-  channels: {
-    lark: {
-      accounts: {
-        work: {
-          appId: "cli_work_app",
-          appSecret: "secret1",
-          enabled: true
-        },
-        personal: {
-          appId: "cli_personal_app", 
-          appSecret: "secret2",
-          enabled: true
-        }
-      }
-    }
-  }
-}
+```yaml
+channels:
+  lark:
+    enabled: true
+    appId: "cli_default_app"
+    appSecret: "default_secret"
+    accounts:
+      work:
+        appId: "cli_work_app"
+        appSecret: "work_secret"
+        international: true
 ```
 
-You can also mix Feishu and Lark in multi-account mode:
+## Access Control
 
-```json5
-{
-  channels: {
-    lark: {
-      accounts: {
-        china: {
-          appId: "cli_feishu_app",
-          appSecret: "secret1",
-          international: false  // Feishu (default)
-        },
-        global: {
-          appId: "cli_lark_app",
-          appSecret: "secret2",
-          international: true   // Lark international
-        }
-      }
-    }
-  }
-}
+### DM Policy (Default: `pairing`)
+
+```yaml
+channels:
+  lark:
+    dmPolicy: "pairing"  # Users must pair first (recommended)
+    # dmPolicy: "open"   # Anyone can DM (not recommended)
+    # dmPolicy: "allowlist"  # Only specific users
+    # allowFrom:
+    #   - "ou_user_open_id"
 ```
 
-## Feishu Setup
+### Pairing Flow
 
-1. **Create App**: Go to [Feishu Open Platform](https://open.feishu.cn/) and create a self-built app
+1. User sends any message to the bot
+2. Bot replies with a 6-character pairing code
+3. Admin approves: `openclaw pairing approve lark <code>`
+4. User is added to allowlist
 
-2. **Enable Bot**: In your app settings, enable the Bot capability
+## Lark App Setup
 
-3. **Add Permissions**:
-   - `im:message:send_as_bot` — Send messages as bot
-   - `im:message.p2p_msg:readonly` — Receive DM messages
-   - `im:message.group_at_msg:readonly` — Receive group @mentions
-   - `im:message.group_msg` — Receive all group messages (optional)
+1. Go to [Lark Open Platform](https://open.larksuite.com/) (or [Feishu](https://open.feishu.cn/))
+2. Create a new application
+3. Enable "Bot" capability
+4. Add required permissions:
+   - `im:message` - Send and receive messages
+   - `im:message.group_at_msg` - Receive @mentions in groups
+   - `contact:user.id:readonly` - Read user IDs
+5. Enable "Use Long Connection to Receive Events" in Event Subscriptions
+6. Copy App ID and App Secret to config
 
-4. **Configure Events**:
-   - Go to "Events and Callbacks" (事件与回调)
-   - Set subscription mode to **"Long Connection"** (长连接) — Recommended!
-   - Add event: `im.message.receive_v1`
+## Testing
 
-5. **Publish App**: Submit for review and publish
-
-## Why WebSocket?
-
-Traditional webhook requires a public URL, SSL certificates, and firewall configuration. WebSocket long connection mode:
-
-- ✅ No public IP or domain needed
-- ✅ No ngrok or tunnel tools
-- ✅ No encryption/decryption handling
-- ✅ Works behind corporate firewalls
-- ✅ 5-minute setup!
+```bash
+cd ~/.openclaw/extensions/lark
+npm test
+```
 
 ## Development
 
 ```bash
-# Install dependencies
-pnpm install
-
-# Run tests
-pnpm test
+# Watch tests
+npm run test:watch
 
 # Type check
-pnpm run typecheck
+npm run typecheck
+
+# Lint
+npm run lint
 ```
+
+## Architecture
+
+```
+src/
+├── channel.ts      # Channel plugin definition
+├── dispatch.ts     # Message dispatch to OpenClaw pipeline
+├── send.ts         # Outbound message sending
+├── ws-client.ts    # WebSocket client management
+├── plugin-state.ts # Shared state between plugin and channel
+└── types.ts        # TypeScript type definitions
+```
+
+## Troubleshooting
+
+### Messages not being received
+
+1. Check WebSocket connection: `openclaw status`
+2. Verify app credentials in config
+3. Ensure bot has proper permissions in Lark admin
+
+### Replies not sending
+
+1. Verify `appId` and `appSecret` are correct
+2. Check if bot has `im:message` permission
+3. Look for errors in logs: `openclaw logs --follow`
+
+### Duplicate messages
+
+The plugin has built-in deduplication. If you still see duplicates, check:
+- Message ID format in logs
+- TTL settings (default: 5 minutes)
 
 ## License
 
 MIT
-
-## Authors
-
-- Leaf & Luna 🌙
