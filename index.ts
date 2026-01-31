@@ -23,13 +23,13 @@ const plugin = {
    * Register the plugin with OpenClaw
    */
   register(api: OpenClawPluginApi) {
-    // Debug: check what's available on the API
-    api.logger?.info(`[lark] API keys: ${Object.keys(api).join(", ")}`);
-    api.logger?.info(`[lark] pairing available: ${!!api.pairing}`);
+    // Get pairing utilities from runtime.channel.pairing
+    const pairing = api.runtime?.channel?.pairing;
+    api.logger?.info(`[lark] pairing available: ${!!pairing}`);
     
     // Store pairing utilities for use in channel gateway
     setPluginState({
-      pairing: api.pairing,
+      pairing,
       runtime: api.runtime,
     });
 
@@ -62,15 +62,17 @@ interface OpenClawPluginApi {
   config: Record<string, unknown>;
   runtime?: {
     handleInboundMessage?: (msg: Record<string, unknown>) => Promise<void>;
-  };
-  pairing?: {
-    buildPairingReply: (params: { channel: string; idLine: string; code: string }) => string;
-    readAllowFromStore: (channel: string) => Promise<string[]>;
-    upsertPairingRequest: (params: {
-      channel: string;
-      id: string;
-      meta?: Record<string, unknown>;
-    }) => Promise<{ code: string; created: boolean }>;
+    channel?: {
+      pairing?: {
+        buildPairingReply: (params: { channel: string; idLine: string; code: string }) => string;
+        readAllowFromStore: (channel: string) => Promise<string[]>;
+        upsertPairingRequest: (params: {
+          channel: string;
+          id: string;
+          meta?: Record<string, unknown>;
+        }) => Promise<{ code: string; created: boolean }>;
+      };
+    };
   };
   logger?: {
     info: (msg: string) => void;
