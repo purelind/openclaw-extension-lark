@@ -27,7 +27,8 @@ interface WSClientState {
 const wsClients = new Map<string, WSClientState>();
 
 // Map common emoji names to Lark equivalents
-// Lark supported: THUMBSUP, SURPRISED, FIRE, CLAP, LAUGH, OK, HEART, JIAYI, FACEPALM, SMILE, OnIt, DONE
+// Lark supported: THUMBSUP, SURPRISED, FIRE, CLAP, LAUGH, OK, HEART, JIAYI, FACEPALM, SMILE, DONE, OnIt
+// OnIt = 🌀 正在处理 (loading animation) - used for ack reaction
 const EMOJI_MAP: Record<string, string> = {
   // Discord/common names -> Lark names
   "typing": "OnIt",

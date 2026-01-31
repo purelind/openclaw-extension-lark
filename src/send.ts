@@ -184,9 +184,8 @@ export async function uploadLarkImage(
  * - "JIAYI" - +1 加一
  * - "FACEPALM" - 🤦 捂脸
  * - "SMILE" - 😊 微笑
- * - "�они" - 🤔 思考 (OnIt / ONIT)
  * - "DONE" - ✅ 完成
- * - "OnIt" - 🏃 正在处理
+ * - "OnIt" - 🌀 正在处理 (loading animation)
  * 
  * @see https://open.feishu.cn/document/server-docs/im-v1/message-reaction/emojis-introduce
  */
