@@ -17,11 +17,11 @@ This plugin is auto-loaded by OpenClaw from the extensions directory.
 ```bash
 # Clone to extensions directory
 cd ~/.openclaw/extensions
-git clone https://github.com/your-repo/lark.git
+git clone https://github.com/purelind/openclaw-extension-lark.git
 
 # Install dependencies
-cd lark
-npm install
+cd openclaw-extension-lark
+pnpm install
 ```
 
 ## Configuration
@@ -39,6 +39,8 @@ channels:
 ```
 
 ### International (Lark)
+
+> ⚠️ **Note**: WebSocket long connection mode has only been tested with Feishu (China). International Lark support is untested - contributions welcome!
 
 ```yaml
 channels:
@@ -87,34 +89,92 @@ channels:
 
 ## Lark App Setup
 
-1. Go to [Lark Open Platform](https://open.larksuite.com/) (or [Feishu](https://open.feishu.cn/))
-2. Create a new application
-3. Enable "Bot" capability
-4. Add required permissions:
-   - `im:message` - Send and receive messages
-   - `im:message.group_at_msg` - Receive @mentions in groups
-   - `contact:user.id:readonly` - Read user IDs
-5. Enable "Use Long Connection to Receive Events" in Event Subscriptions
-6. Copy App ID and App Secret to config
+### 1. Create Application
+
+1. Go to [Lark Open Platform](https://open.larksuite.com/) or [Feishu Open Platform](https://open.feishu.cn/)
+2. Click "Create Custom App" (创建企业自建应用)
+3. Fill in app name, description and icon
+
+### 2. Add Bot Capability
+
+1. Navigate to "Capabilities > Add Capabilities" (应用能力 > 添加应用能力)
+2. Select "Add by Capability" tab, click "Add" on the "Bot" card
+
+### 3. Configure Permissions (Quick Import)
+
+1. Navigate to "Development > Permissions" (开发配置 > 权限管理)
+2. Click "Batch Import/Export Permissions" (批量导入/导出权限)
+3. In the "Import" tab, paste the following JSON and click "Next":
+
+```json
+{
+  "scopes": {
+    "tenant": [
+      "im:chat:read",
+      "im:chat:update",
+      "im:message.group_at_msg:readonly",
+      "im:message.p2p_msg:readonly",
+      "im:message.reactions:read",
+      "im:message.reactions:write_only",
+      "im:message:readonly",
+      "im:message:send_as_bot",
+      "im:resource"
+    ],
+    "user": [
+      "contact:user.employee_id:readonly"
+    ]
+  }
+}
+```
+
+4. Confirm and click "Apply for Permissions" (申请开通)
+
+### 4. Configure Events
+
+1. Navigate to "Development > Events & Callbacks" (开发配置 > 事件与回调)
+2. In "Event Configuration" tab, click edit button next to "Subscription Method"
+3. Select **"Use Long Connection to Receive Events"** (使用长连接接收事件) and save
+4. Click "Add Event" (添加事件)
+5. Select "Subscribe as App" tab, check **"Receive Messages"** (接收消息) and confirm
+
+### 5. Group Chat Permission (Optional)
+
+If you want the bot to receive all messages in groups (not just @mentions):
+
+1. In "Added Events", find "Receive Messages" and click "View Other Permissions"
+2. Click **"Get All Messages in Group (Sensitive Permission)"** (获取群组中所有消息)
+3. Click "Enable Permission" to apply
+
+### 6. Get Credentials
+
+1. Navigate to "Basic Info > Credentials" (基础信息 > 凭证与基础信息)
+2. Copy **App ID** and **App Secret** to your config
+
+### 7. Publish Application
+
+1. Click "Create Version" at the top
+2. Fill in version number and description
+3. Click "Save" then "Confirm Publish"
+4. Wait for admin approval
 
 ## Testing
 
 ```bash
-cd ~/.openclaw/extensions/lark
-npm test
+cd ~/.openclaw/extensions/openclaw-extension-lark
+pnpm test
 ```
 
 ## Development
 
 ```bash
 # Watch tests
-npm run test:watch
+pnpm run test:watch
 
 # Type check
-npm run typecheck
+pnpm run typecheck
 
 # Lint
-npm run lint
+pnpm run lint
 ```
 
 ## Architecture
