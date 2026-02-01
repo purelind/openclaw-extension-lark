@@ -203,20 +203,17 @@ messages:
 
 ### Common Emoji Types
 
-| emoji_type | Description |
-|------------|-------------|
-| `Typing` | ⌨️ 正在输入 - Typing indicator (recommended for ack) |
-| `OnIt` | 🌀 正在处理 - Processing/working on it |
-| `DONE` | ✅ 完成 - Done/completed |
-| `THUMBSUP` | 👍 赞 - Thumbs up |
-| `OK` | 👌 OK |
-| `THINKING` | 🤔 思考 - Thinking |
-| `LGTM` | 👍 Looks Good To Me |
-| `Get` | ✓ 收到 - Got it |
+| Emoji | emoji_type | Emoji | emoji_type |
+|:-----:|------------|:-----:|------------|
+| ![Typing](docs/images/emoji/typing.png) | `Typing` | ![OnIt](docs/images/emoji/onit.png) | `OnIt` |
+| ![DONE](docs/images/emoji/done.png) | `DONE` | ![Get](docs/images/emoji/get.png) | `Get` |
+| ![THUMBSUP](docs/images/emoji/thumbsup.png) | `THUMBSUP` | ![OK](docs/images/emoji/ok.png) | `OK` |
+| ![THINKING](docs/images/emoji/thinking.png) | `THINKING` | ![LGTM](docs/images/emoji/lgtm.png) | `LGTM` |
+| ![CheckMark](docs/images/emoji/checkmark.png) | `CheckMark` | ![SMILE](docs/images/emoji/smile.png) | `SMILE` |
 
 ### Full Emoji List
 
-See official documentation: https://open.feishu.cn/document/server-docs/im-v1/message-reaction/emojis-introduce
+See [official documentation](https://open.feishu.cn/document/server-docs/im-v1/message-reaction/emojis-introduce) for all available emoji types.
 
 ## Troubleshooting
 
