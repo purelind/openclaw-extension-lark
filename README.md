@@ -12,17 +12,30 @@ Connect OpenClaw to Lark (飞书) using the official Bot API with WebSocket long
 
 ## Installation
 
-This plugin is auto-loaded by OpenClaw from the extensions directory.
+```bash
+openclaw plugins install github:purelind/openclaw-extension-lark
+```
+
+To install a specific version:
 
 ```bash
-# Clone to extensions directory
-cd ~/.openclaw/extensions
-git clone https://github.com/purelind/openclaw-extension-lark.git
+# Install by tag (recommended)
+openclaw plugins install github:purelind/openclaw-extension-lark#v2026.1.30
 
-# Install dependencies
+# Install by branch
+openclaw plugins install github:purelind/openclaw-extension-lark#main
+```
+
+For development, clone and link locally:
+
+```bash
+git clone https://github.com/purelind/openclaw-extension-lark.git
 cd openclaw-extension-lark
 pnpm install
+openclaw plugins install -l .
 ```
+
+See [OpenClaw Plugins Documentation](https://docs.openclaw.ai/cli/plugins) for more details.
 
 ## Configuration
 
