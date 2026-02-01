@@ -158,11 +158,6 @@ messages:
 
 See official documentation: https://open.feishu.cn/document/server-docs/im-v1/message-reaction/emojis-introduce
 
-### Reaction API Reference
-
-- Add reaction: https://open.feishu.cn/document/server-docs/im-v1/message-reaction/create
-- Remove reaction: https://open.feishu.cn/document/server-docs/im-v1/message-reaction/delete
-
 ## Troubleshooting
 
 ### Messages not being received
